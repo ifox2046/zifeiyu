@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="xuan">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>子非鱼 · 安知鱼之乐</title>
+  <meta name="description" content="一幅水墨画卷、三处境地（忘·栖·游）：纯本地、零焦虑、反效率的东方数字桃源。">
+  <meta name="theme-color" content="#F7F5F0">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="子非鱼">
+  <link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body data-theme="xuan">
+  <!-- Weightless Editorial Floating Top Chrome: 忘 · 栖 · 游 + Quiet Serif Controls -->
+  <header class="global-chrome ui-fade">
+    <div class="chrome-spacer" aria-hidden="true"></div>
+
+    <nav class="realm-switcher" role="tablist" aria-label="三境切换">
+      <button type="button" class="realm-btn" data-realm="lethe" role="tab" aria-selected="false" title="境一：忘（忘川笔记 · 处理过去）">
+        <span class="realm-char">忘</span>
+      </button>
+      <span class="realm-sep" aria-hidden="true">·</span>
+      <button type="button" class="realm-btn active" data-realm="oak" role="tab" aria-selected="true" title="境二：栖（电子栎树 · 安放当下）">
+        <span class="realm-char">栖</span>
+      </button>
+      <span class="realm-sep" aria-hidden="true">·</span>
+      <button type="button" class="realm-btn" data-realm="dazun" role="tab" aria-selected="false" title="境三：游（大樽升维 · 释放想象）">
+        <span class="realm-char">游</span>
+      </button>
+    </nav>
+
+    <div class="chrome-right">
+      <button id="global-sound-btn" class="chrome-text-btn" type="button" aria-pressed="false" title="开启或关闭全局跨境声景">
+        <span id="global-sound-dot" class="sound-dot" aria-hidden="true"></span>
+        <span id="global-sound-label">听声</span>
+      </button>
+      <span class="chrome-sep" aria-hidden="true">·</span>
+      <button id="global-settings-btn" class="chrome-text-btn" type="button" title="纸境皮肤、声景与统一模型设置">
+        <span>设置</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Three Realms Stage (Xuan-paper fade transitions) -->
+  <main class="realms-stage">
+    <section id="realm-lethe" class="realm-panel" data-realm-panel="lethe" aria-label="境一：忘（忘川笔记）"></section>
+    <section id="realm-oak" class="realm-panel" data-realm-panel="oak" aria-label="境二：栖（电子栎树）"></section>
+    <section id="realm-dazun" class="realm-panel" data-realm-panel="dazun" aria-label="境三：游（大樽升维）"></section>
+  </main>
+
+  <!-- Global Settings Drawer (Lethe Notes Editorial Folio Craft) -->
+  <div id="settings-backdrop" class="drawer-backdrop" aria-hidden="true"></div>
+  <aside id="settings-drawer" class="settings-drawer" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="drawer-header">
+      <h2 id="settings-title" class="drawer-title">设 置</h2>
+      <button id="close-settings-btn" class="text-close-btn" type="button">关闭</button>
+    </div>
+
+    <div class="drawer-body">
+      <!-- Four Eastern Paper Themes (Square Seal Swatches) -->
+      <section class="drawer-section">
+        <div class="section-row">
+          <h3 class="section-heading">纸 境</h3>
+          <span class="section-meta">点击即时生效</span>
+        </div>
+
+        <div class="theme-grid" role="radiogroup" aria-label="选择纸境皮肤">
+          <button type="button" class="theme-swatch" data-theme-pick="xuan" role="radio" aria-checked="true">
+            <span class="swatch-stamp" aria-hidden="true" style="background:#F7F5F0;border-color:#94342B;color:#94342B">鱼</span>
+            <span>生宣</span>
+          </button>
+          <button type="button" class="theme-swatch" data-theme-pick="ink" role="radio" aria-checked="false">
+            <span class="swatch-stamp" aria-hidden="true" style="background:#1C1E1F;border-color:#D66559;color:#D66559">鱼</span>
+            <span>夜宣</span>
+          </button>
+          <button type="button" class="theme-swatch" data-theme-pick="bamboo" role="radio" aria-checked="false">
+            <span class="swatch-stamp" aria-hidden="true" style="background:#EDF2EE;border-color:#933830;color:#933830">鱼</span>
+            <span>竹青</span>
+          </button>
+          <button type="button" class="theme-swatch" data-theme-pick="antique" role="radio" aria-checked="false">
+            <span class="swatch-stamp" aria-hidden="true" style="background:#EFE8D8;border-color:#8F3127;color:#8F3127">鱼</span>
+            <span>旧笺</span>
+          </button>
+        </div>
+
+        <div class="switch-row">
+          <div class="switch-copy">
+            <span id="auto-night-label" class="switch-title">跟随系统自动入夜</span>
+            <span class="switch-desc">深色系统自动切入夜宣，日间回归所选纸境</span>
+          </div>
+          <button id="opt-auto-night" type="button" class="paper-switch" role="switch" aria-checked="false" aria-labelledby="auto-night-label">
+            <span class="paper-switch-track"><span class="paper-switch-thumb"></span></span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Global Soundscape -->
+      <section class="drawer-section">
+        <div class="switch-row switch-row-compact">
+          <div class="switch-copy">
+            <h3 id="sound-heading" class="section-heading">声 景</h3>
+            <span class="switch-desc">忘（轻流）· 栖（林风古琴）· 游（江波）切境平滑淡化</span>
+          </div>
+          <button id="opt-sound-enabled" type="button" class="paper-switch" role="switch" aria-checked="false" aria-labelledby="sound-heading">
+            <span class="paper-switch-track"><span class="paper-switch-thumb"></span></span>
+          </button>
+        </div>
+
+        <div class="slider-group">
+          <label class="slider-row">
+            <span>林间微风</span>
+            <input id="vol-wind" class="paper-range" type="range" min="0" max="1" step="0.02">
+          </label>
+          <label class="slider-row">
+            <span>古琴泛音</span>
+            <input id="vol-guqin" class="paper-range" type="range" min="0" max="1" step="0.02">
+          </label>
+          <label class="slider-row">
+            <span>细雨微粒</span>
+            <input id="vol-rain" class="paper-range" type="range" min="0" max="1" step="0.02">
+          </label>
+          <label class="slider-row">
+            <span>山寺远钟</span>
+            <input id="vol-bell" class="paper-range" type="range" min="0" max="1" step="0.02">
+          </label>
+        </div>
+      </section>
+
+      <!-- Unified BYOK LLM Settings -->
+      <section class="drawer-section">
+        <div class="section-row">
+          <h3 class="section-heading">外 接 模 型</h3>
+          <button id="clear-byok-btn" type="button" class="inline-link-btn">恢复本地算法</button>
+        </div>
+        <p class="section-hint">
+          留空即零 API 纯本地运行（96 句忘川残句 · 46 组古栎辩经 · 44 组大樽升维）。填入一次 OpenAI 兼容接口或本地 Ollama，三境同步解锁。
+        </p>
+
+        <div class="preset-group" role="group" aria-label="常用接口预设">
+          <button type="button" class="preset-tag" id="fill-ollama-btn" data-provider="ollama">Ollama 本地</button>
+          <button type="button" class="preset-tag" data-provider="openai">OpenAI</button>
+          <button type="button" class="preset-tag" data-provider="deepseek">DeepSeek</button>
+          <button type="button" class="preset-tag" data-provider="qwen">通义千问</button>
+          <button type="button" class="preset-tag" data-provider="glm">智谱 GLM</button>
+          <button type="button" class="preset-tag" data-provider="kimi">Kimi</button>
+        </div>
+
+        <div class="field-stack">
+          <label class="field-label">
+            <span class="field-label-row">
+              <span>接口地址</span>
+              <span class="font-mono-meta">Base URL</span>
+            </span>
+            <input id="byok-base-url" class="field-input font-mono-meta" type="text" inputmode="url" placeholder="http://localhost:11434/v1" autocomplete="off">
+          </label>
+
+          <label class="field-label">
+            <span class="field-label-row">
+              <span>访问密钥</span>
+              <span class="font-mono-meta">API Key · 本地可留空</span>
+            </span>
+            <input id="byok-api-key" class="field-input font-mono-meta" type="password" placeholder="sk-..." autocomplete="off">
+          </label>
+
+          <div class="field-label">
+            <span class="field-label-row">
+              <label for="byok-model">模型名称</label>
+              <span class="font-mono-meta">Model</span>
+            </span>
+            <div class="model-input-row">
+              <input id="byok-model" class="field-input font-mono-meta" type="text" list="byok-model-list" placeholder="qwen2.5:7b 或 gpt-4o-mini" autocomplete="off">
+              <button id="fetch-models-btn" type="button" class="paper-btn">加载模型</button>
+            </div>
+            <datalist id="byok-model-list"></datalist>
+          </div>
+        </div>
+
+        <div id="byok-status" class="byok-status" role="status" aria-live="polite">状态：纯本地诗意算法运行中</div>
+
+        <div class="byok-save-bar">
+          <span id="byok-dirty-hint" class="byok-dirty-hint hidden">有未保存改动</span>
+          <div class="btn-inline-row">
+            <button id="test-byok-btn" type="button" class="paper-btn">试墨测通</button>
+            <button id="save-byok-btn" type="button" class="paper-btn-seal-solid">落定保存</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Global Debug Controls (Hidden in production; 5-tap on 设 置 or ?debug=1 reveals) -->
+      <section id="debug-section" class="drawer-section hidden">
+        <div class="switch-row switch-row-compact">
+          <div class="switch-copy">
+            <h3 id="debug-heading" class="section-heading">时 辰 试 炼</h3>
+            <span class="switch-desc">调试专用：忘境 1 天 = 1 分，栖境 ~25 秒辩经</span>
+          </div>
+          <button id="opt-debug-mode" type="button" class="paper-switch" role="switch" aria-checked="false" aria-labelledby="debug-heading">
+            <span class="paper-switch-track"><span class="paper-switch-thumb"></span></span>
+          </button>
+        </div>
+
+        <div class="btn-inline-row">
+          <button id="debug-fast-forward-btn" type="button" class="paper-btn">忘境快进三日</button>
+          <button id="debug-debate-btn" type="button" class="paper-btn paper-btn-ink">栖境立即辩经</button>
+        </div>
+      </section>
+
+      <!-- Oak Reseed -->
+      <section class="drawer-section drawer-section-footer">
+        <h3 class="section-heading">散 木 新 植</h3>
+        <p class="section-hint">换一粒新种子重植歪脖古栎，不影响忘川与大樽记录。</p>
+        <button id="reseed-oak-btn" type="button" class="paper-btn paper-btn-seal">新植一株散木</button>
+        <footer class="drawer-covenant">
+          所有文字、树纹与密钥仅存放于当前浏览器的本地存储中。不设云端服务器，不建账号。
+        </footer>
+      </section>
+    </div>
+  </aside>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

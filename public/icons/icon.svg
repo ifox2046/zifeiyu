@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="108" fill="#F7F5F0"/>
+  <rect x="28" y="28" width="456" height="456" rx="84" fill="none" stroke="#2B2926" stroke-opacity="0.12" stroke-width="4"/>
+  <!-- Minimalist Ink Ripple -->
+  <ellipse cx="256" cy="340" rx="146" ry="30" fill="none" stroke="#2B2926" stroke-opacity="0.14" stroke-width="4"/>
+  <ellipse cx="256" cy="340" rx="94" ry="18" fill="none" stroke="#2B2926" stroke-opacity="0.22" stroke-width="3"/>
+  <!-- Ink Swimming Fish (游鱼) -->
+  <path d="M126 266 C168 192, 272 174, 344 236 C370 258, 386 244, 412 214 C402 252, 402 276, 418 308 C386 286, 368 272, 340 288 C268 334, 168 318, 126 266 Z" fill="#2B2926"/>
+  <!-- Subtle Ink Fin -->
+  <path d="M234 210 C252 178, 286 176, 294 206 C272 204, 250 206, 234 210 Z" fill="#2B2926" fill-opacity="0.72"/>
+  <path d="M226 300 C244 330, 276 332, 286 304 C264 306, 244 304, 226 300 Z" fill="#2B2926" fill-opacity="0.58"/>
+  <!-- Fish Eye -->
+  <circle cx="176" cy="256" r="8" fill="#F7F5F0"/>
+  <!-- Small Vermilion Seal Accent -->
+  <rect x="356" y="96" width="56" height="56" rx="10" fill="#94342B"/>
+  <text x="384" y="135" text-anchor="middle" font-size="32" font-family="serif" fill="#FAF7F0">鱼</text>
+</svg>
