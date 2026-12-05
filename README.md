@@ -67,7 +67,7 @@ npm run preview  # 预览生产包与 PWA
 
 ### 部署（Vercel / Netlify）
 
-仓库已内置 [vercel.json](file:///E:/Codespace/Digital-Oak/vercel.json) 与 [netlify.toml](file:///E:/Codespace/Digital-Oak/netlify.toml)，纯静态产物直接部署即可国内直连流畅访问：
+仓库已内置 [vercel.json](vercel.json) 与 [netlify.toml](netlify.toml)，纯静态产物直接部署即可国内直连流畅访问：
 - **Build Command**: `npm run build`
 - **Output Directory**: `dist`
 
