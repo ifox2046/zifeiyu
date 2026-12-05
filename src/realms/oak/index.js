@@ -213,6 +213,7 @@ export function createOakRealm({ container, getSettings, getEffectiveTheme, bus,
   const canvas = container.querySelector('#oak-canvas');
   const ctx = canvas.getContext('2d');
   const els = {
+    dock: container.querySelector('.oak-bottom-dock'),
     sealBtn: container.querySelector('#oak-seal-btn'),
     whisperStream: container.querySelector('#oak-whisper-stream'),
     whisperSpeaker: container.querySelector('#oak-whisper-speaker'),
@@ -296,12 +297,26 @@ export function createOakRealm({ container, getSettings, getEffectiveTheme, bus,
     }));
   }
 
+  function computeSafeGroundRatio() {
+    const defaultRatio = 0.84;
+    if (!rt.width || !rt.height) return defaultRatio;
+    const dockRect = els.dock?.getBoundingClientRect?.();
+    if (!dockRect || dockRect.height <= 0 || dockRect.top <= 0) {
+      return rt.width < 640 ? 0.75 : defaultRatio;
+    }
+    const approxScale = Math.min(rt.width, rt.height) / 680;
+    // Leave generous breathing room below groundY for sprawling roots (up to ~38*scale) + seated traveler
+    const rootClearance = Math.round(38 * approxScale + 20);
+    const safeGroundY = Math.min(rt.height * defaultRatio, dockRect.top - rootClearance);
+    return Math.max(0.58, Math.min(defaultRatio, safeGroundY / rt.height));
+  }
+
   function rebuildGeometry() {
     if (!rt.width || !rt.height) return;
     rt.geometry = buildTreeGeometry(treeState, {
       width: rt.width,
       height: rt.height,
-      groundRatio: 0.84
+      groundRatio: computeSafeGroundRatio()
     });
   }
 
@@ -542,6 +557,21 @@ export function createOakRealm({ container, getSettings, getEffectiveTheme, bus,
       closeModal('oak-burden-modal');
     });
     els.presetChips.appendChild(btn);
+  }
+
+  // Recompute tree ground line if mobile action bar wraps or changes height after font load
+  if (typeof ResizeObserver !== 'undefined' && els.dock) {
+    let lastDockHeight = 0;
+    const dockObserver = new ResizeObserver((entries) => {
+      const h = entries[0]?.contentRect?.height || 0;
+      if (Math.abs(h - lastDockHeight) > 1) {
+        lastDockHeight = h;
+        if (active && rt.width && rt.height) {
+          rebuildGeometry();
+        }
+      }
+    });
+    dockObserver.observe(els.dock);
   }
 
   // Event bindings
