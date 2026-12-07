@@ -49,9 +49,17 @@ const PROVIDER_PRESETS = {
   }
 };
 
-// Register PWA Service Worker in production builds, auto-refresh once on SW update,
-// and warm currently loaded sliced Noto Serif SC fonts into runtime cache for immediate offline use
-if (typeof window !== 'undefined' && 'serviceWorker' in navigator && import.meta.env?.PROD) {
+// Register PWA Service Worker only on Web builds (skip inside Electron/Capacitor native shells
+// where all HTML/JS/CSS/fonts/Song-ink WebP assets are already bundled locally).
+const isNativeShell =
+  typeof window !== 'undefined' &&
+  (window.location.protocol === 'app:' ||
+    window.location.protocol === 'file:' ||
+    Boolean(window.__ZIFEIYU_DESKTOP__) ||
+    Boolean(window.Capacitor?.isNativePlatform?.()) ||
+    /\bElectron\b/i.test(navigator.userAgent || ''));
+
+if (typeof window !== 'undefined' && !isNativeShell && 'serviceWorker' in navigator && import.meta.env?.PROD) {
   let swReloading = false;
   const hadController = Boolean(navigator.serviceWorker.controller);
   navigator.serviceWorker.addEventListener('controllerchange', () => {

@@ -1,0 +1,44 @@
+appId: app.zifeiyu.desktop
+productName: 子非鱼
+copyright: Copyright © 2026 Zifeiyu
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**/*
+  - electron/**/*
+  - build/icon.png
+  - package.json
+asar: true
+asarUnpack:
+  - build/icon.png
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: 子非鱼
+  artifactName: Zifeiyu-${version}-win-${arch}-Setup.${ext}
+portable:
+  artifactName: Zifeiyu-${version}-win-${arch}-Portable.${ext}
+mac:
+  icon: build/icon.png
+  category: public.app-category.lifestyle
+  target:
+    - target: dmg
+      arch:
+        - arm64
+        - x64
+  artifactName: Zifeiyu-${version}-mac-${arch}.${ext}
+dmg:
+  title: 子非鱼

@@ -1,8 +1,15 @@
 node_modules/
 dist/
+release/
 .impeccable/
 .DS_Store
 Thumbs.db
 *.local
 .env
 .env.*
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/captures/
+android/.idea/
