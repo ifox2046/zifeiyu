@@ -63,6 +63,23 @@ export default defineConfig({
             }
           },
           {
+            urlPattern: /\.webp$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'zifeiyu-song-art',
+              matchOptions: {
+                ignoreVary: true
+              },
+              expiration: {
+                maxEntries: 32,
+                maxAgeSeconds: 60 * 60 * 24 * 365
+              },
+              cacheableResponse: {
+                statuses: [0, 200]
+              }
+            }
+          },
+          {
             urlPattern: /\.woff2?$/i,
             handler: 'CacheFirst',
             options: {

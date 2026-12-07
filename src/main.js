@@ -79,6 +79,31 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator && import.meta
       }
 
       if (typeof performance === 'undefined') return;
+      const artUrls = Array.from(
+        new Set(
+          performance
+            .getEntriesByType('resource')
+            .map((e) => e.name)
+            .filter((url) => /\.webp(?:\?|$)/i.test(url))
+        )
+      );
+      if (artUrls.length) {
+        const artCache = await caches.open('zifeiyu-song-art');
+        await Promise.all(
+          artUrls.map(async (url) => {
+            const hit = await artCache.match(url, { ignoreVary: true });
+            if (!hit) {
+              try {
+                const res = await fetch(url);
+                if (res && res.ok) await artCache.put(url, res);
+              } catch {
+                // Ignore offline/aborted art
+              }
+            }
+          })
+        );
+      }
+
       await document.fonts?.ready;
       const fontUrls = Array.from(
         new Set(

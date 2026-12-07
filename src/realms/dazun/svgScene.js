@@ -10,10 +10,18 @@ function createSvgEl(tag, attrs = {}) {
   return el;
 }
 
+function getAssetUrl(relPath) {
+  const base = (typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL) || '/';
+  const normalizedBase = base.endsWith('/') ? base : `${base}/`;
+  return `${normalizedBase}${relPath.replace(/^\/+/, '')}`;
+}
+
 /**
- * Fine Calligraphic Ink-Wash SVG Scene for Realm 3 (游 · 大樽升维).
- * Crisp on every DPI, pure vector brushwork, native hover/click drifting gourds,
- * and zero-CPU-when-paused CSS/SMIL-free animation choreography.
+ * Layered Ink-Wash SVG Scene for Realm 3 (游 · 大樽升维).
+ * Combines Song-dynasty transparent WebP ink-wash artwork (Mi-style mist mountains
+ * and hand-painted five-dan giant gourd) with vector water choreography,
+ * theme-adaptive SVG color filters, clipped-artwork shatter shards, and native
+ * hover/click drifting gourds.
  */
 export function createDazunSvgScene({ mountEl, getThemeId, getGourds, onClickDriftingGourd }) {
   let active = false;
@@ -22,9 +30,80 @@ export function createDazunSvgScene({ mountEl, getThemeId, getGourds, onClickDri
   let effectTimers = [];
   let prevGourdIds = new Set();
 
+  const mtnSrc = getAssetUrl('assets/dazun/mountains-mist.webp');
+  const waterSrc = getAssetUrl('assets/dazun/water-strokes.webp');
+  const heroGourdSrc = getAssetUrl('assets/dazun/gourd-hero.webp');
+  const miniGourdSrc = getAssetUrl('assets/dazun/gourd-mini.webp');
+
   mountEl.innerHTML = `
     <svg id="dazun-svg" class="dazun-svg" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" aria-label="江面五石大樽水墨画卷">
       <defs>
+        <style>
+          @keyframes dzSurgeSweepInk {
+            0% { opacity: 0; transform: translateX(-340px) scaleX(0.92); }
+            22% { opacity: 0.92; }
+            68% { opacity: 0.72; }
+            100% { opacity: 0; transform: translateX(1180px) scaleX(1.08); }
+          }
+          @keyframes dzSurgeSweepLag {
+            0% { opacity: 0; transform: translateX(-420px) translateY(18px); }
+            28% { opacity: 0.78; }
+            74% { opacity: 0.56; }
+            100% { opacity: 0; transform: translateX(1120px) translateY(-10px); }
+          }
+          @keyframes dzWakeFade {
+            0% { opacity: 0; stroke-dashoffset: 38; transform: translateX(0px) scaleX(0.75); }
+            28% { opacity: 0.44; stroke-dashoffset: 0; }
+            100% { opacity: 0; stroke-dashoffset: -24; transform: translateX(46px) scaleX(1.22); }
+          }
+          @keyframes dzDriftBob {
+            0% { transform: translateY(0px) rotate(-1deg); }
+            28% { transform: translateY(-7px) rotate(4deg); }
+            58% { transform: translateY(3px) rotate(8deg); }
+            84% { transform: translateY(-5px) rotate(11deg); }
+            100% { transform: translateY(-2px) rotate(14deg); }
+          }
+          .dz-surge-wave-ink { animation: dzSurgeSweepInk 2.65s cubic-bezier(0.22, 0.55, 0.36, 1) forwards; }
+          .dz-surge-wave-lag { animation: dzSurgeSweepLag 2.95s cubic-bezier(0.24, 0.52, 0.38, 1) forwards; }
+          .dz-wake-stroke {
+            transform-box: fill-box;
+            transform-origin: center;
+            stroke-dasharray: 42 18;
+            animation: dzWakeFade 2.1s ease-out forwards;
+          }
+          .dz-drifting-gourd.is-exiting {
+            transform: translate(1240px, 438px) scale(0.18) !important;
+            transition: transform 5.8s cubic-bezier(0.26, 0.08, 0.32, 1), opacity 4.8s ease-in 0.9s !important;
+          }
+          .dz-drifting-gourd.is-exiting .dz-mini-bob { animation: dzDriftBob 5.8s ease-in-out forwards; }
+          .dz-drifting-gourd.is-washed {
+            transform: translate(1300px, 456px) scale(0.22) !important;
+            transition: transform 2.55s cubic-bezier(0.22, 0.14, 0.35, 0.96), opacity 2.1s ease-in 0.35s !important;
+          }
+          .dz-drifting-gourd.is-washed .dz-mini-bob { animation: dzDriftBob 2.55s ease-in-out forwards; }
+          @media (prefers-reduced-motion: reduce) {
+            .dz-surge-wave-ink,
+            .dz-surge-wave-lag,
+            .dz-wake-stroke,
+            .dz-drifting-gourd.is-exiting .dz-mini-bob,
+            .dz-drifting-gourd.is-washed .dz-mini-bob {
+              animation-duration: 240ms !important;
+              animation-iteration-count: 1 !important;
+            }
+            .dz-drifting-gourd.is-exiting,
+            .dz-drifting-gourd.is-washed {
+              transition-duration: 240ms !important;
+              transition-delay: 0ms !important;
+            }
+          }
+        </style>
+        <linearGradient id="dz-surge-veil" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="var(--ink)" stop-opacity="0"/>
+          <stop offset="35%" stop-color="var(--ink)" stop-opacity="0.045"/>
+          <stop offset="70%" stop-color="var(--ink)" stop-opacity="0.06"/>
+          <stop offset="100%" stop-color="var(--ink)" stop-opacity="0"/>
+        </linearGradient>
+
         <!-- Sky paper wash -->
         <linearGradient id="dz-sky-grad" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stop-color="var(--paper)"/>
@@ -38,48 +117,55 @@ export function createDazunSvgScene({ mountEl, getThemeId, getGourds, onClickDri
           <stop offset="100%" class="dz-orb-stop" stop-color="#FFFDF6" stop-opacity="0"/>
         </radialGradient>
 
-        <!-- Mist-faded far & near Shan-shui mountains (云气留白) -->
-        <linearGradient id="dz-mtn-far" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" class="dz-mtn-far-c" stop-color="#8F988E" stop-opacity="0.34"/>
-          <stop offset="72%" class="dz-mtn-far-c" stop-color="#8F988E" stop-opacity="0.14"/>
-          <stop offset="100%" class="dz-mtn-far-c" stop-color="#8F988E" stop-opacity="0"/>
-        </linearGradient>
-
-        <linearGradient id="dz-mtn-near" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" class="dz-mtn-near-c" stop-color="#6F7A72" stop-opacity="0.38"/>
-          <stop offset="78%" class="dz-mtn-near-c" stop-color="#6F7A72" stop-opacity="0.16"/>
-          <stop offset="100%" class="dz-mtn-near-c" stop-color="#6F7A72" stop-opacity="0"/>
-        </linearGradient>
-
-        <!-- Ink river wash -->
+        <!-- Seamless Xuan-paper water mist (计白当黑，无生硬水平切割线) -->
         <linearGradient id="dz-river-grad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" class="dz-water-top" stop-color="#88928C" stop-opacity="0.16"/>
-          <stop offset="45%" class="dz-water-mid" stop-color="#6C7872" stop-opacity="0.28"/>
-          <stop offset="100%" class="dz-water-bot" stop-color="#58645E" stop-opacity="0.36"/>
+          <stop offset="0%" class="dz-water-top" stop-color="#88928C" stop-opacity="0"/>
+          <stop offset="38%" class="dz-water-mid" stop-color="#7B827B" stop-opacity="0.04"/>
+          <stop offset="100%" class="dz-water-bot" stop-color="#6A7068" stop-opacity="0.11"/>
         </linearGradient>
 
-        <!-- Sculpted watercolor gourd shading -->
-        <radialGradient id="dz-gourd-body" cx="36%" cy="32%" r="68%">
-          <stop offset="0%" class="dz-gourd-hi" stop-color="#E3CA96"/>
-          <stop offset="48%" class="dz-gourd-mid" stop-color="#C49F62"/>
-          <stop offset="86%" class="dz-gourd-lo" stop-color="#8C6B3B"/>
-          <stop offset="100%" class="dz-gourd-edge" stop-color="#6F5129"/>
-        </radialGradient>
+        <!-- Night-mode silver-mist tint for monochrome ink mountains (夜宣) -->
+        <filter id="dz-night-mtn" color-interpolation-filters="sRGB">
+          <feColorMatrix type="matrix" values="
+            0 0 0 0 0.74
+            0 0 0 0 0.78
+            0 0 0 0 0.80
+            0 0 0 0.44 0"/>
+        </filter>
 
-        <radialGradient id="dz-gourd-highlight" cx="34%" cy="28%" r="42%">
-          <stop offset="0%" stop-color="#FFFBF0" stop-opacity="0.46"/>
-          <stop offset="100%" stop-color="#FFFBF0" stop-opacity="0"/>
-        </radialGradient>
+        <!-- Night-mode silver-ink tint for calligraphic water ripples (夜宣) -->
+        <filter id="dz-night-water" color-interpolation-filters="sRGB">
+          <feColorMatrix type="matrix" values="
+            0 0 0 0 0.76
+            0 0 0 0 0.80
+            0 0 0 0 0.82
+            0 0 0 0.48 0"/>
+        </filter>
 
-        <!-- Reusable miniature drifting gourd artwork -->
+        <!-- Subtle moonlit dimming for painted gourd in 夜宣 -->
+        <filter id="dz-night-gourd" color-interpolation-filters="sRGB">
+          <feColorMatrix type="matrix" values="
+            0.84 0    0    0 0
+            0    0.84 0    0 0
+            0    0    0.88 0 0
+            0    0    0    1 0"/>
+        </filter>
+
+        <!-- Shatter shard clip paths cutting directly through the painted gourd artwork -->
+        <clipPath id="dz-shard-clip-0"><path d="M -60 -116 L 16 -116 L 26 -38 L -56 -34 Z"/></clipPath>
+        <clipPath id="dz-shard-clip-1"><path d="M 16 -116 L 90 -96 L 62 -24 L 22 -38 Z"/></clipPath>
+        <clipPath id="dz-shard-clip-2"><path d="M -88 -34 L -12 -38 L -14 26 L -92 22 Z"/></clipPath>
+        <clipPath id="dz-shard-clip-3"><path d="M -12 -38 L 78 -28 L 96 34 L -10 28 Z"/></clipPath>
+        <clipPath id="dz-shard-clip-4"><path d="M -92 22 L -12 26 L -16 92 L -84 86 Z"/></clipPath>
+        <clipPath id="dz-shard-clip-5"><path d="M -12 26 L 86 30 L 76 92 L -16 92 Z"/></clipPath>
+        <clipPath id="dz-shard-clip-6"><path d="M -4 -128 L 58 -128 L 48 -84 L -8 -86 Z"/></clipPath>
+
+        <!-- Reusable painted miniature drifting gourd artwork -->
         <symbol id="dz-mini-gourd" viewBox="-48 -68 96 124">
-          <ellipse cx="0" cy="40" rx="30" ry="7.5" fill="var(--ink)" fill-opacity="0.12"/>
-          <path d="M 1 -46 C 17 -46, 22 -22, 11 -9 C 30 -1, 36 25, 22 36 C 10 44, -12 44, -23 35 C -37 24, -29 -1, -11 -9 C -21 -22, -16 -46, 1 -46 Z"
-                fill="url(#dz-gourd-body)" stroke="var(--ink)" stroke-opacity="0.72" stroke-width="2.1"/>
-          <path d="M 1 -46 Q 5 -56 12 -53" fill="none" stroke="var(--ink)" stroke-opacity="0.78" stroke-width="2.6" stroke-linecap="round"/>
-          <path d="M -11 -9 Q 0 -4 11 -9" fill="none" stroke="var(--seal)" stroke-width="2.8" stroke-linecap="round"/>
-          <path d="M 10 -8 Q 18 -1 20 7" fill="none" stroke="var(--seal)" stroke-width="1.6" stroke-linecap="round"/>
-          <path d="M -22 37 Q 0 43 22 37" fill="none" stroke="var(--paper)" stroke-opacity="0.45" stroke-width="2"/>
+          <ellipse cx="-2" cy="41" rx="22" ry="4.5" fill="var(--ink)" fill-opacity="0.07"/>
+          <image class="dz-mini-gourd-img" href="${miniGourdSrc}" x="-42" y="-56" width="84" height="106" preserveAspectRatio="xMidYMid meet"/>
+          <path d="M -26 42 Q -6 47 16 42" fill="none" stroke="var(--ink)" stroke-opacity="0.28" stroke-width="1.2" stroke-linecap="round"/>
+          <path d="M -14 46 Q 4 49 24 45" fill="none" stroke="var(--ink)" stroke-opacity="0.16" stroke-width="0.9" stroke-linecap="round"/>
         </symbol>
       </defs>
 
@@ -87,29 +173,36 @@ export function createDazunSvgScene({ mountEl, getThemeId, getGourds, onClickDri
       <rect width="1200" height="800" fill="url(#dz-sky-grad)"/>
 
       <!-- 2. Pale Sun / Moon Orb -->
-      <circle cx="290" cy="170" r="140" fill="url(#dz-orb-grad)"/>
-      <circle id="dz-moon-disc" cx="290" cy="170" r="34" fill="#F2EDDC" opacity="0"/>
+      <circle cx="290" cy="168" r="142" fill="url(#dz-orb-grad)"/>
+      <circle id="dz-moon-disc" cx="290" cy="168" r="34" fill="#F2EDDC" opacity="0"/>
 
-      <!-- 3. Layered Mist-Faded Ink Mountains -->
-      <path d="M -20 430 L -20 350 Q 95 292 215 332 T 470 308 T 760 338 T 1020 296 T 1220 336 L 1220 430 Z"
-            fill="url(#dz-mtn-far)"/>
-      <path d="M -20 442 L -20 392 Q 140 348 295 384 T 625 364 T 935 390 T 1220 366 L 1220 442 Z"
-            fill="url(#dz-mtn-near)"/>
+      <!-- 3. Layered Song-Dynasty Mi-Style Ink Mountains (米氏云山透明水墨层) -->
+      <g id="dz-mtn-layer" pointer-events="none">
+        <image id="dz-mtn-img"
+               href="${mtnSrc}"
+               x="-40" y="96"
+               width="1280" height="414"
+               opacity="0.68"
+               preserveAspectRatio="xMidYMax slice"/>
+      </g>
 
-      <!-- 4. Wide Ink River Surface -->
-      <rect x="0" y="424" width="1200" height="376" fill="url(#dz-river-grad)"/>
+      <!-- 4. Seamless Xuan-Paper River Atmosphere -->
+      <rect x="0" y="340" width="1200" height="460" fill="url(#dz-river-grad)"/>
 
-      <!-- Calligraphic Flowing River Wave Strokes -->
-      <g class="dz-waves-layer" fill="none" stroke="var(--ink)" stroke-linecap="round">
-        <path class="dz-wave dz-wave-slow" d="M -60 446 Q 180 439 420 447 T 900 445 T 1280 448" stroke-opacity="0.11" stroke-width="1.2"/>
-        <path class="dz-wave dz-wave-med"  d="M -80 478 Q 220 486 510 476 T 1040 482 T 1300 478" stroke-opacity="0.13" stroke-width="1.3"/>
-        <path class="dz-wave dz-wave-slow" d="M -50 518 Q 160 510 390 520 T 860 515 T 1260 522" stroke-opacity="0.12" stroke-width="1.4"/>
-        <path class="dz-wave dz-wave-med"  d="M -90 564 Q 260 574 580 562 T 1120 570 T 1320 564" stroke-opacity="0.11" stroke-width="1.3"/>
-        <path class="dz-wave dz-wave-slow" d="M -40 616 Q 210 607 490 618 T 980 612 T 1280 618" stroke-opacity="0.09" stroke-width="1.2"/>
-        <path class="dz-wave dz-wave-med"  d="M -70 676 Q 240 684 560 674 T 1080 682 T 1300 676" stroke-opacity="0.08" stroke-width="1.1"/>
-        <!-- Subtle shore mist highlights -->
-        <path d="M 120 462 Q 210 458 295 463" stroke="var(--paper)" stroke-opacity="0.34" stroke-width="1.4"/>
-        <path d="M 860 494 Q 950 490 1055 495" stroke="var(--paper)" stroke-opacity="0.30" stroke-width="1.4"/>
+      <!-- Hand-Painted Song-Dynasty Calligraphic Water Ripples (马远细波笔意) -->
+      <g id="dz-water-ink-layer" pointer-events="none">
+        <image class="dz-water-img dz-wave-slow"
+               href="${waterSrc}"
+               x="-60" y="340"
+               width="1320" height="390"
+               opacity="0.46"
+               preserveAspectRatio="xMidYMid slice"/>
+        <image class="dz-water-img dz-wave-med"
+               href="${waterSrc}"
+               x="-120" y="395"
+               width="1380" height="360"
+               opacity="0.72"
+               preserveAspectRatio="xMidYMid slice"/>
       </g>
 
       <!-- 5. Dynamic Ripples & Surge Wave Layer -->
@@ -119,81 +212,32 @@ export function createDazunSvgScene({ mountEl, getThemeId, getGourds, onClickDri
       <!-- 6. Up to 7 Clickable Drifting River Gourds -->
       <g id="dz-drifting-layer"></g>
 
-      <!-- 7. Centerpiece Sculpted Five-Dan Giant Gourd (五石大葫芦) -->
-      <g id="dz-hero-anchor" transform="translate(600, 404)" pointer-events="none">
-        <!-- Soft submerged reflection & waterline cradle -->
+      <!-- 7. Centerpiece Hand-Painted Five-Dan Giant Gourd (五石大樽水墨主体) -->
+      <g id="dz-hero-anchor" transform="translate(600, 412)" pointer-events="none">
+        <!-- Soft ink-wash contact shadow & organic calligraphic waterline wisps -->
         <g class="dz-hero-waterline">
-          <ellipse cx="0" cy="64" rx="88" ry="18" fill="var(--ink)" fill-opacity="0.12"/>
-          <ellipse cx="0" cy="66" rx="116" ry="23" fill="none" stroke="var(--ink)" stroke-opacity="0.14" stroke-width="1.1" stroke-dasharray="32 14 58 18"/>
-          <ellipse cx="0" cy="68" rx="64" ry="12" fill="none" stroke="var(--paper)" stroke-opacity="0.38" stroke-width="1.4"/>
+          <ellipse cx="-8" cy="78" rx="74" ry="11" fill="var(--ink)" fill-opacity="0.06"/>
+          <path d="M -86 78 Q -38 86 12 81 T 92 77" fill="none" stroke="var(--ink)" stroke-opacity="0.28" stroke-width="1.3" stroke-linecap="round"/>
+          <path d="M -112 88 Q -42 95 28 89 T 118 86" fill="none" stroke="var(--ink)" stroke-opacity="0.16" stroke-width="1.0" stroke-linecap="round"/>
         </g>
 
         <!-- Intact Bobbing Giant Gourd -->
         <g id="dz-hero-intact" class="dz-hero-bob">
-          <!-- Watercolor double-bulb body (asymmetric hand-painted contour) -->
-          <path d="M 2 -84
-                   C 34 -84, 43 -42, 22 -18
-                   C 56 -5, 69 44, 44 63
-                   C 21 78, -24 78, -46 62
-                   C -71 42, -57 -6, -21 -18
-                   C -41 -43, -31 -84, 2 -84 Z"
-                fill="url(#dz-gourd-body)"/>
-
-          <!-- Soft sunlit Xuan-paper crescent highlight -->
-          <path d="M -8 -74 C -24 -68, -28 -36, -15 -22 C -42 -6, -52 34, -34 52 C -26 24, -18 0, -4 -14 C -14 -32, -16 -56, -8 -74 Z"
-                fill="url(#dz-gourd-highlight)"/>
-
-          <!-- Wet-ink bottom belly shadow wash -->
-          <path d="M 20 -14 C 50 0, 60 40, 38 58 C 18 71, -18 71, -38 57 C -10 66, 20 58, 34 40 C 44 22, 36 0, 20 -14 Z"
-                fill="var(--ink)" fill-opacity="0.16"/>
-
-          <!-- Organic mineral skin speckles -->
-          <g fill="var(--ink)" fill-opacity="0.14">
-            <circle cx="-24" cy="24" r="1.4"/>
-            <circle cx="-14" cy="38" r="1.1"/>
-            <circle cx="24" cy="18" r="1.5"/>
-            <circle cx="16" cy="42" r="1.2"/>
-            <circle cx="-6" cy="-48" r="1.1"/>
-            <circle cx="12" cy="-36" r="1.3"/>
-            <circle cx="30" cy="32" r="1.0"/>
-          </g>
-
-          <!-- Variable-width calligraphic brush outline (thick base, delicate neck, dry-brush breaks) -->
-          <path d="M 2 -84
-                   C 34 -84, 43 -42, 22 -18
-                   C 56 -5, 69 44, 44 63
-                   C 21 78, -24 78, -46 62
-                   C -71 42, -57 -6, -21 -18
-                   C -41 -43, -31 -84, 2 -84 Z"
-                fill="none" stroke="var(--ink)" stroke-opacity="0.78" stroke-width="2.2" stroke-linecap="round"
-                stroke-dasharray="158 5 190 4 140"/>
-          <!-- Weighted calligraphic lower-belly ink stroke -->
-          <path d="M 55 24 C 57 46, 44 61, 24 69 C 2 76, -24 75, -44 62 C -54 55, -60 44, -60 32"
-                fill="none" stroke="var(--ink)" stroke-opacity="0.82" stroke-width="3.6" stroke-linecap="round"/>
-
-          <!-- Twisted natural woody gourd stem (瓜蒂) -->
-          <path d="M 1 -83 C 3 -98, 12 -106, 22 -101 C 28 -98, 26 -90, 20 -92"
-                fill="none" stroke="var(--ink)" stroke-opacity="0.86" stroke-width="4.2" stroke-linecap="round"/>
-          <path d="M -8 -84 Q 2 -79 12 -84" fill="none" stroke="var(--ink)" stroke-opacity="0.65" stroke-width="2.2" stroke-linecap="round"/>
-
-          <!-- Hand-tied Vermilion Silk Waist Cord & Swaying Tassels (朱红腰绳) -->
-          <path d="M -23 -19 Q 0 -9 23 -19" fill="none" stroke="var(--seal)" stroke-width="4.4" stroke-linecap="round"/>
-          <path d="M -21 -15 Q 0 -6 21 -15" fill="none" stroke="var(--seal)" stroke-opacity="0.72" stroke-width="2.2" stroke-linecap="round"/>
-          <circle cx="19" cy="-16" r="3.8" fill="var(--seal)"/>
-          <g class="dz-ribbon-sway">
-            <path d="M 20 -15 C 34 -6, 42 8, 46 26" fill="none" stroke="var(--seal)" stroke-width="2.5" stroke-linecap="round"/>
-            <path d="M 18 -13 C 28 2, 30 16, 28 34" fill="none" stroke="var(--seal)" stroke-opacity="0.86" stroke-width="2.0" stroke-linecap="round"/>
-          </g>
+          <image id="dz-hero-img"
+                 href="${heroGourdSrc}"
+                 x="-98" y="-128"
+                 width="210" height="220"
+                 preserveAspectRatio="xMidYMid meet"/>
 
           <!-- Front gentle waterline wave overlapping gourd base -->
-          <path d="M -54 62 Q -18 68 12 64 T 58 63" fill="none" stroke="var(--paper)" stroke-opacity="0.52" stroke-width="2.2" stroke-linecap="round"/>
+          <path d="M -62 72 Q -20 79 14 74 T 66 73" fill="none" stroke="var(--paper)" stroke-opacity="0.56" stroke-width="2.4" stroke-linecap="round"/>
 
           <!-- Jagged Calligraphic Fracture Cracks (hidden unless cracking) -->
           <g id="dz-cracks" class="dz-cracks" fill="none" stroke="var(--ink)" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M -8 -58 L 5 -26 L -12 8 L 14 44 L 4 68" stroke-width="2.8"/>
-            <path d="M 5 -26 L 32 -6 L 44 12" stroke-width="2.1"/>
-            <path d="M -12 8 L -42 26 L -50 42" stroke-width="2.1"/>
-            <path d="M 14 44 L 38 48" stroke-width="1.6"/>
+            <path d="M -4 -66 L 8 -28 L -14 12 L 16 48 L 4 76" stroke-width="2.8"/>
+            <path d="M 8 -28 L 36 -8 L 48 12" stroke-width="2.1"/>
+            <path d="M -14 12 L -46 30 L -54 46" stroke-width="2.1"/>
+            <path d="M 16 48 L 42 52" stroke-width="1.6"/>
           </g>
         </g>
 
@@ -204,6 +248,9 @@ export function createDazunSvgScene({ mountEl, getThemeId, getGourds, onClickDri
   `;
 
   const svgEl = mountEl.querySelector('#dazun-svg');
+  const mtnImg = mountEl.querySelector('#dz-mtn-img');
+  const waterInkLayer = mountEl.querySelector('#dz-water-ink-layer');
+  const heroImg = mountEl.querySelector('#dz-hero-img');
   const heroIntact = mountEl.querySelector('#dz-hero-intact');
   const cracksEl = mountEl.querySelector('#dz-cracks');
   const shardsLayer = mountEl.querySelector('#dz-shards-layer');
@@ -220,33 +267,89 @@ export function createDazunSvgScene({ mountEl, getThemeId, getGourds, onClickDri
     svgEl.querySelectorAll('.dz-orb-stop').forEach((s) => s.setAttribute('stop-color', isNight ? '#F2EDDC' : '#FFFDF6'));
     if (moonDisc) moonDisc.setAttribute('opacity', isNight ? '0.84' : '0');
 
-    svgEl.querySelectorAll('.dz-mtn-far-c').forEach((s) => s.setAttribute('stop-color', pal.inkMuted));
-    svgEl.querySelectorAll('.dz-mtn-near-c').forEach((s) => s.setAttribute('stop-color', pal.inkSecondary));
     svgEl.querySelectorAll('.dz-water-top, .dz-water-mid, .dz-water-bot').forEach((s) =>
       s.setAttribute('stop-color', isNight ? '#5C6F7C' : pal.inkSecondary)
     );
 
-    svgEl.querySelector('.dz-gourd-hi')?.setAttribute('stop-color', isNight ? '#D4B67E' : '#E5CB98');
-    svgEl.querySelector('.dz-gourd-mid')?.setAttribute('stop-color', pal.gourdFill);
-    svgEl.querySelector('.dz-gourd-lo')?.setAttribute('stop-color', pal.gourdShade);
-    svgEl.querySelector('.dz-gourd-edge')?.setAttribute('stop-color', isNight ? '#5C4628' : '#6F5129');
+    if (mtnImg) {
+      if (isNight) {
+        mtnImg.setAttribute('filter', 'url(#dz-night-mtn)');
+        mtnImg.setAttribute('opacity', '0.92');
+      } else {
+        mtnImg.removeAttribute('filter');
+        mtnImg.setAttribute('opacity', themeId === 'antique' ? '0.64' : '0.68');
+      }
+    }
+
+    if (waterInkLayer) {
+      if (isNight) {
+        waterInkLayer.setAttribute('filter', 'url(#dz-night-water)');
+      } else {
+        waterInkLayer.removeAttribute('filter');
+      }
+    }
+
+    if (heroImg) {
+      if (isNight) {
+        heroImg.setAttribute('filter', 'url(#dz-night-gourd)');
+      } else {
+        heroImg.removeAttribute('filter');
+      }
+    }
+
+    if (driftingLayer) {
+      if (isNight) {
+        driftingLayer.setAttribute('filter', 'url(#dz-night-gourd)');
+      } else {
+        driftingLayer.removeAttribute('filter');
+      }
+    }
   }
 
   function spawnRipple(cx, cy, maxRx = 140) {
     const ring = createSvgEl('ellipse', {
       cx,
       cy,
-      rx: 18,
-      ry: 5,
+      rx: 20,
+      ry: 4.6,
       fill: 'none',
       stroke: 'var(--ink)',
-      'stroke-opacity': '0.32',
-      'stroke-width': '1.4',
+      'stroke-opacity': '0.26',
+      'stroke-width': '1.15',
+      'stroke-linecap': 'round',
+      'stroke-dasharray': '16 7 24 10 12 14',
       class: 'dz-ripple-ring'
     });
-    ring.style.setProperty('--max-scale', String((maxRx / 18).toFixed(2)));
+    ring.style.setProperty('--max-scale', String((maxRx / 20).toFixed(2)));
     ripplesLayer.appendChild(ring);
     setTimeout(() => ring.remove(), 1700);
+  }
+
+  function spawnDriftWake(startX, startY, count = 4, spacingMs = 260) {
+    for (let i = 0; i < count; i++) {
+      const t = setTimeout(() => {
+        if (!active) return;
+        const wx = startX + i * 72;
+        const wy = startY - i * 8 + (i % 2 === 0 ? 4 : -3);
+        const g = createSvgEl('g', { fill: 'none', stroke: 'var(--ink)', 'stroke-linecap': 'round' });
+        const w1 = createSvgEl('path', {
+          d: `M ${wx - 34} ${wy} Q ${wx} ${wy + 7} ${wx + 38} ${wy - 2}`,
+          'stroke-width': '1.25',
+          class: 'dz-wake-stroke'
+        });
+        const w2 = createSvgEl('path', {
+          d: `M ${wx - 18} ${wy + 10} Q ${wx + 14} ${wy + 14} ${wx + 48} ${wy + 7}`,
+          'stroke-width': '0.9',
+          class: 'dz-wake-stroke'
+        });
+        w2.style.animationDelay = '120ms';
+        g.appendChild(w1);
+        g.appendChild(w2);
+        ripplesLayer.appendChild(g);
+        setTimeout(() => g.remove(), 2400);
+      }, i * spacingMs);
+      effectTimers.push(t);
+    }
   }
 
   function getResponsiveSlots() {
@@ -256,21 +359,18 @@ export function createDazunSvgScene({ mountEl, getThemeId, getGourds, onClickDri
         ? Math.min(1200, (rect.width / rect.height) * 800)
         : 1200;
 
-    // Desktop & wide screens: generous spread across wide ink river
     if (visibleW >= 840) {
       return [
-        { x: 405, y: 492, scale: 0.72 },
-        { x: 795, y: 486, scale: 0.7 },
-        { x: 325, y: 544, scale: 0.84 },
-        { x: 878, y: 548, scale: 0.82 },
-        { x: 458, y: 562, scale: 0.64 },
-        { x: 742, y: 568, scale: 0.66 },
-        { x: 255, y: 496, scale: 0.58 }
+        { x: 405, y: 492, scale: 0.74 },
+        { x: 795, y: 486, scale: 0.72 },
+        { x: 325, y: 544, scale: 0.86 },
+        { x: 878, y: 548, scale: 0.84 },
+        { x: 458, y: 562, scale: 0.66 },
+        { x: 742, y: 568, scale: 0.68 },
+        { x: 255, y: 496, scale: 0.6 }
       ];
     }
 
-    // Narrow / mobile portrait viewports: keep all 7 gourds strictly inside the visible width
-    // AND comfortably above .dazun-dock so every gourd remains unobstructed & clickable
     const half = Math.max(115, visibleW / 2 - 36);
     let dockTopSvgY = 560;
     const dockEl = mountEl.parentElement?.querySelector('.dazun-dock');
@@ -284,19 +384,19 @@ export function createDazunSvgScene({ mountEl, getThemeId, getGourds, onClickDri
         dockTopSvgY = pt.matrixTransform(ctm.inverse()).y;
       }
     }
-    const maxY = Math.min(528, Math.max(418, dockTopSvgY - 38));
-    const hiY = Math.round(Math.max(372, maxY - 52));
-    const midY = Math.round(Math.max(396, maxY - 26));
+    const maxY = Math.min(528, Math.max(422, dockTopSvgY - 38));
+    const midY = Math.round(Math.max(388, (maxY + 350) / 2));
+    const farY = Math.round(Math.max(346, Math.min(354, midY - 40)));
     const loY = Math.round(maxY);
 
     return [
-      { x: Math.round(600 - half * 0.86), y: hiY, scale: 0.42 },
-      { x: Math.round(600 + half * 0.86), y: hiY, scale: 0.42 },
-      { x: Math.round(600 - half * 0.48), y: midY, scale: 0.44 },
-      { x: Math.round(600 + half * 0.48), y: midY, scale: 0.44 },
-      { x: Math.round(600 - half * 0.88), y: loY, scale: 0.40 },
-      { x: Math.round(600 + half * 0.88), y: loY, scale: 0.40 },
-      { x: 600, y: loY, scale: 0.42 }
+      { x: Math.round(600 - half * 0.86), y: midY, scale: 0.38 },
+      { x: Math.round(600 + half * 0.86), y: midY + 2, scale: 0.38 },
+      { x: Math.round(600 - half * 0.82), y: loY, scale: 0.40 },
+      { x: Math.round(600 + half * 0.84), y: loY, scale: 0.40 },
+      { x: Math.round(600 - half * 0.90), y: farY + 2, scale: 0.32 },
+      { x: Math.round(600 + half * 0.90), y: farY + 4, scale: 0.32 },
+      { x: Math.round(600 - half * 0.50), y: Math.max(344, farY - 2), scale: 0.28 }
     ];
   }
 
@@ -304,14 +404,16 @@ export function createDazunSvgScene({ mountEl, getThemeId, getGourds, onClickDri
     const gourds = getGourds();
     const nextIds = new Set(gourds.map((g) => g.id));
 
-    // Smoothly shrink, fade ink, and drift evicted gourds slowly eastward off the river (~6.4s)
     driftingLayer.querySelectorAll('.dz-drifting-gourd[data-id]').forEach((node) => {
       const id = node.getAttribute('data-id');
       if (!nextIds.has(id) && !node.classList.contains('is-exiting') && !node.classList.contains('is-washed')) {
-        // Force style flush so CSS transition starts cleanly from current resting coordinates
+        const m = /translate\(([\d.-]+)px,\s*([\d.-]+)px\)/.exec(node.style.transform || '');
+        const sx = m ? parseFloat(m[1]) : 460;
+        const sy = m ? parseFloat(m[2]) : 510;
         node.getBoundingClientRect();
         node.classList.add('is-exiting');
-        setTimeout(() => node.remove(), 6800);
+        spawnDriftWake(sx + 12, sy + 24, 5, 420);
+        setTimeout(() => node.remove(), 6200);
       }
     });
 
@@ -357,7 +459,6 @@ export function createDazunSvgScene({ mountEl, getThemeId, getGourds, onClickDri
         });
         driftingLayer.appendChild(group);
         if (prevGourdIds.size > 0) {
-          // Gently float newly released gourd out from the giant gourd waterline
           group.style.opacity = '0';
           group.style.transform = 'translate(600px, 468px) scale(0.32)';
           group.getBoundingClientRect();
@@ -391,9 +492,10 @@ export function createDazunSvgScene({ mountEl, getThemeId, getGourds, onClickDri
   function triggerShatter() {
     resetShatterVisuals();
     const epoch = sceneEpoch;
+    const isNight = getThemeId() === 'ink';
     heroIntact.classList.add('is-cracking');
     cracksEl.classList.add('visible');
-    spawnRipple(600, 468, 175);
+    spawnRipple(600, 476, 175);
 
     const t1 = setTimeout(() => {
       if (!active || sceneEpoch !== epoch) return;
@@ -401,15 +503,15 @@ export function createDazunSvgScene({ mountEl, getThemeId, getGourds, onClickDri
       heroIntact.classList.add('is-hidden');
       cracksEl.classList.remove('visible');
 
-      // Spawn 7 sculpted gourd shell shards tumbling & sinking into ink river
+      // Spawn 7 clipped pieces of the painted giant gourd tumbling & sinking into ink river
       const shardSpecs = [
-        { d: 'M -18 -64 L 6 -66 L 12 -32 L -14 -28 Z', dx: -68, dy: -32, rot: -55 },
-        { d: 'M 8 -62 L 26 -42 L 16 -18 L 2 -26 Z', dx: 74, dy: -28, rot: 62 },
-        { d: 'M -36 -6 L -6 -14 L -8 24 L -48 20 Z', dx: -102, dy: 28, rot: -78 },
-        { d: 'M -4 -12 L 30 -8 L 38 28 L 0 26 Z', dx: 96, dy: 22, rot: 70 },
-        { d: 'M -46 26 L -8 28 L -12 62 L -38 54 Z', dx: -62, dy: 64, rot: -42 },
-        { d: 'M -4 30 L 34 28 L 26 64 L -6 66 Z', dx: 66, dy: 62, rot: 48 },
-        { d: 'M 2 -86 C 10 -100 20 -102 22 -94 L 8 -78 Z', dx: 24, dy: -72, rot: 120 }
+        { clip: 'dz-shard-clip-0', dx: -68, dy: -32, rot: -55 },
+        { clip: 'dz-shard-clip-1', dx: 74, dy: -28, rot: 62 },
+        { clip: 'dz-shard-clip-2', dx: -102, dy: 28, rot: -78 },
+        { clip: 'dz-shard-clip-3', dx: 96, dy: 22, rot: 70 },
+        { clip: 'dz-shard-clip-4', dx: -62, dy: 64, rot: -42 },
+        { clip: 'dz-shard-clip-5', dx: 66, dy: 62, rot: 48 },
+        { clip: 'dz-shard-clip-6', dx: 24, dy: -72, rot: 120 }
       ];
 
       shardSpecs.forEach((sp, i) => {
@@ -419,14 +521,18 @@ export function createDazunSvgScene({ mountEl, getThemeId, getGourds, onClickDri
         g.style.setProperty('--rot', `${sp.rot}deg`);
         g.style.animationDelay = `${i * 18}ms`;
 
-        const p = createSvgEl('path', {
-          d: sp.d,
-          fill: 'url(#dz-gourd-body)',
-          stroke: 'var(--ink)',
-          'stroke-opacity': '0.78',
-          'stroke-width': '1.6'
-        });
-        g.appendChild(p);
+        const imgAttrs = {
+          href: heroGourdSrc,
+          x: -98,
+          y: -128,
+          width: 210,
+          height: 220,
+          preserveAspectRatio: 'xMidYMid meet',
+          'clip-path': `url(#${sp.clip})`
+        };
+        if (isNight) imgAttrs.filter = 'url(#dz-night-gourd)';
+
+        g.appendChild(createSvgEl('image', imgAttrs));
         shardsLayer.appendChild(g);
       });
 
@@ -434,7 +540,7 @@ export function createDazunSvgScene({ mountEl, getThemeId, getGourds, onClickDri
       for (let i = 0; i < 10; i++) {
         const drop = createSvgEl('circle', {
           cx: (i - 4.5) * 14,
-          cy: 42,
+          cy: 48,
           r: 2.2 + (i % 3) * 1.1,
           fill: 'var(--ink)',
           'fill-opacity': '0.45',
@@ -445,7 +551,7 @@ export function createDazunSvgScene({ mountEl, getThemeId, getGourds, onClickDri
         shardsLayer.appendChild(drop);
       }
 
-      spawnRipple(600, 470, 215);
+      spawnRipple(600, 478, 215);
     }, 340);
 
     const t2 = setTimeout(() => {
@@ -453,7 +559,7 @@ export function createDazunSvgScene({ mountEl, getThemeId, getGourds, onClickDri
       shardsLayer.innerHTML = '';
       heroIntact.classList.remove('is-hidden');
       heroIntact.classList.add('is-recovering');
-      spawnRipple(600, 468, 140);
+      spawnRipple(600, 476, 140);
     }, 2700);
 
     const t3 = setTimeout(() => {
@@ -466,27 +572,20 @@ export function createDazunSvgScene({ mountEl, getThemeId, getGourds, onClickDri
 
   function triggerFloatBloom() {
     const epoch = sceneEpoch;
-    spawnRipple(600, 468, 220);
+    spawnRipple(600, 476, 220);
     effectTimers.push(
       setTimeout(() => {
-        if (active && sceneEpoch === epoch) spawnRipple(600, 470, 155);
+        if (active && sceneEpoch === epoch) spawnRipple(600, 478, 155);
       }, 280)
     );
     syncDriftingGourds();
   }
 
-  /**
-   * Anti-flood congestion easter egg:
-   * Phase 1: Floating gourds jostle & bump together near center.
-   * Phase 2: A wide sweeping ink river surge washes excess older gourds eastward off-screen,
-   *          leaving only the newest keptIds floating calmly.
-   */
   function triggerCongestionWash(keptIds = []) {
     const epoch = sceneEpoch;
     const keepSet = new Set(keptIds);
     const nodes = Array.from(driftingLayer.querySelectorAll('.dz-drifting-gourd[data-id]'));
 
-    // Phase 1: Gently crowd & bump together near river center
     nodes.forEach((node, idx) => {
       const nudgeX = 520 + (idx % 4) * 52 + (idx % 2 === 0 ? -14 : 14);
       const nudgeY = 486 + (idx % 3) * 26;
@@ -495,44 +594,55 @@ export function createDazunSvgScene({ mountEl, getThemeId, getGourds, onClickDri
     });
     spawnRipple(600, 488, 190);
 
-    // Phase 2: Wide ink surge sweeps across the river and washes away excess gourds
     effectTimers.push(
       setTimeout(() => {
         if (!active || sceneEpoch !== epoch) return;
+        const isNight = getThemeId() === 'ink';
         surgeLayer.innerHTML = '';
-        const waveGroup = createSvgEl('g', { class: 'dz-surge-wave' });
-        const crest = createSvgEl('path', {
-          d: 'M -360 442 Q -220 404 -80 446 T 180 436 T 360 452 L 360 660 L -360 660 Z',
-          fill: 'var(--ink)',
-          'fill-opacity': '0.10'
-        });
-        const foam1 = createSvgEl('path', {
-          d: 'M -320 468 Q -160 444 0 472 T 320 462',
-          fill: 'none',
-          stroke: 'var(--paper)',
-          'stroke-opacity': '0.62',
-          'stroke-width': '3',
-          'stroke-linecap': 'round'
-        });
-        const foam2 = createSvgEl('path', {
-          d: 'M -280 518 Q -120 496 40 524 T 300 512',
+
+        const waveGroup = createSvgEl('g', { class: 'dz-surge-wave-ink' });
+        if (isNight) waveGroup.setAttribute('filter', 'url(#dz-night-water)');
+        waveGroup.appendChild(createSvgEl('rect', {
+          x: -180, y: 390, width: 760, height: 290,
+          fill: 'url(#dz-surge-veil)'
+        }));
+        waveGroup.appendChild(createSvgEl('image', {
+          href: waterSrc,
+          x: -220, y: 365, width: 880, height: 320,
+          opacity: '0.88',
+          preserveAspectRatio: 'xMidYMid slice'
+        }));
+        waveGroup.appendChild(createSvgEl('path', {
+          d: 'M -120 474 Q 40 460 190 478 T 480 468',
           fill: 'none',
           stroke: 'var(--ink)',
           'stroke-opacity': '0.22',
-          'stroke-width': '2',
-          'stroke-linecap': 'round'
-        });
-        waveGroup.appendChild(crest);
-        waveGroup.appendChild(foam1);
-        waveGroup.appendChild(foam2);
+          'stroke-width': '1.35',
+          'stroke-linecap': 'round',
+          'stroke-dasharray': '48 16 72 22'
+        }));
         surgeLayer.appendChild(waveGroup);
 
-        nodes.forEach((node) => {
+        const lagGroup = createSvgEl('g', { class: 'dz-surge-wave-lag' });
+        if (isNight) lagGroup.setAttribute('filter', 'url(#dz-night-water)');
+        lagGroup.appendChild(createSvgEl('image', {
+          href: waterSrc,
+          x: -280, y: 418, width: 920, height: 280,
+          opacity: '0.58',
+          preserveAspectRatio: 'xMidYMid slice'
+        }));
+        surgeLayer.appendChild(lagGroup);
+
+        nodes.forEach((node, idx) => {
           node.classList.remove('is-crowding');
           const id = node.getAttribute('data-id');
           if (!keepSet.has(id)) {
+            const m = /translate\(([\d.-]+)px,\s*([\d.-]+)px\)/.exec(node.style.transform || '');
+            const sx = m ? parseFloat(m[1]) : 540;
+            const sy = m ? parseFloat(m[2]) : 500;
             node.classList.add('is-washed');
-            setTimeout(() => node.remove(), 2300);
+            spawnDriftWake(sx + 16, sy + 20, 4, 210 + idx * 40);
+            setTimeout(() => node.remove(), 2750);
           }
         });
 
@@ -541,13 +651,12 @@ export function createDazunSvgScene({ mountEl, getThemeId, getGourds, onClickDri
             if (sceneEpoch !== epoch) return;
             surgeLayer.innerHTML = '';
             if (active) syncDriftingGourds();
-          }, 2350)
+          }, 2950)
         );
-      }, 680)
+      }, 640)
     );
   }
 
-  // Click open river to cast a quiet ink ripple
   svgEl.addEventListener('click', (e) => {
     const pt = svgEl.createSVGPoint();
     pt.x = e.clientX;

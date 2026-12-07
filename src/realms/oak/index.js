@@ -7,6 +7,7 @@ import { renderOakScene } from './renderer.js';
 import { OakEcologyEngine, formatOfflineGrowthPhenology, getShichen } from './ecology.js';
 import {
   UTILITY_VERDICTS,
+  AXE_RESPONSES,
   PRESET_BURDENS,
   BURDEN_RESPONSES,
   ANTI_DISTURBANCE_WHISPERS,
@@ -93,11 +94,16 @@ export function createOakRealm({ container, getSettings, getEffectiveTheme, bus,
     restSeconds: 0,
     restTimerId: null,
     verdictIdx: 0,
+    axeIdx: 0,
     geometry: null,
     leaves: [],
     fireflies: [],
     ripples: [],
     rainDrops: [],
+    measureEffect: null,
+    axeEffect: null,
+    sproutBlooms: [],
+    smoothGrowth: null,
     sleepDimAlpha: 0,
     rafId: null,
     lastFrameMs: 0,
@@ -421,7 +427,10 @@ export function createOakRealm({ container, getSettings, getEffectiveTheme, bus,
 
   function hangBurden(label) {
     const outer = rt.geometry.branches.filter((b) => !b.isRoot && b.depth >= 2);
-    const branchIndex = outer.length ? Math.floor(Math.random() * outer.length) : 0;
+    // Spread charms cleanly alternating left & right across the 8 painted Song-oak boughs
+    const usedAnchors = new Set(treeState.hangingTags.map((t) => (typeof t.branchIndex === 'number' ? t.branchIndex % 8 : -1)));
+    const freeAnchors = [0, 1, 2, 3, 4, 5, 6, 7].filter((idx) => !usedAnchors.has(idx));
+    const branchIndex = freeAnchors.length ? freeAnchors[0] : treeState.burdensCount % 8;
     const now = Date.now();
 
     treeState.hangingTags.push({
@@ -589,7 +598,10 @@ export function createOakRealm({ container, getSettings, getEffectiveTheme, bus,
     treeState.shade += 18;
     const tip = addExtraGnarlBranch(treeState, rt.geometry);
     rebuildGeometry();
-    spawnLeaves(tip.x, tip.y, 7);
+    rt.windTarget = 1.35;
+    rt.measureEffect = { startedAt: Date.now(), durationMs: 2200, verdict: v.quote };
+    shakeCanopyLeaves(10);
+    spawnLeaves(tip.x, tip.y, 6);
     persistTree();
     audio.playGuqinNote(1);
     rt.latestWhisper = { type: 'single', quote: v.quote, sub: v.sub };
@@ -601,16 +613,25 @@ export function createOakRealm({ container, getSettings, getEffectiveTheme, bus,
     treeState.gnarlLevel += 1;
     treeState.years += 100;
     treeState.shade += 24;
-    rt.windTarget = 2.15;
+    rt.windTarget = 2.35;
     const tip = addExtraGnarlBranch(treeState, rt.geometry);
     rebuildGeometry();
+    const nowMs = Date.now();
+    rt.axeEffect = { startedAt: nowMs, durationMs: 1750, strikeIndex: treeState.gnarlLevel };
+    rt.sproutBlooms.push({
+      slotIndex: treeState.gnarlLevel,
+      startedAt: nowMs,
+      durationMs: 1200
+    });
+    if (rt.sproutBlooms.length > 8) rt.sproutBlooms.shift();
+    shakeCanopyLeaves(16);
     spawnLeaves(tip.x, tip.y, 10);
     persistTree();
     audio.playGuqinNote(3);
-    const quote = '「斧斤试之，曲折盘错，终不可伐。」';
-    const sub = '世俗有用度恒为 0%，反生奇节怪瘤，寿元增百岁。';
-    rt.latestWhisper = { type: 'single', quote, sub };
-    showWhisper({ quote, sub, durationMs: 4800 });
+    const resp = AXE_RESPONSES[rt.axeIdx % AXE_RESPONSES.length];
+    rt.axeIdx += 1;
+    rt.latestWhisper = { type: 'single', quote: resp.quote, sub: resp.sub };
+    showWhisper({ quote: resp.quote, sub: resp.sub, durationMs: 4800 });
   });
 
   els.btnBurden.addEventListener('click', () => openModal('oak-burden-modal'));
@@ -659,7 +680,16 @@ export function createOakRealm({ container, getSettings, getEffectiveTheme, bus,
       treeState.years += 15;
       treeState.shade += 6;
       addExtraGnarlBranch(treeState, rt.geometry, x, y);
+      rt.sproutBlooms.push({
+        slotIndex: treeState.gnarlLevel,
+        targetX: x,
+        targetY: y,
+        startedAt: Date.now(),
+        durationMs: 1100
+      });
+      if (rt.sproutBlooms.length > 8) rt.sproutBlooms.shift();
       rebuildGeometry();
+      rt.smoothGrowth = null;
       persistTree();
     }
   });
@@ -760,6 +790,28 @@ export function createOakRealm({ container, getSettings, getEffectiveTheme, bus,
       if (rp.alpha <= 0) rt.ripples.splice(i, 1);
     }
 
+    const targetGrowth =
+      1 +
+      Math.min(
+        0.22,
+        Math.max(0, (treeState.shade - 320) / 1500) + Math.min(0.14, (treeState.gnarlLevel || 0) * 0.018)
+      );
+    if (rt.smoothGrowth === null || reduced) {
+      rt.smoothGrowth = targetGrowth;
+    } else {
+      rt.smoothGrowth += (targetGrowth - rt.smoothGrowth) * Math.min(1, dt * 3.8);
+    }
+
+    if (rt.measureEffect && now - rt.measureEffect.startedAt > rt.measureEffect.durationMs) {
+      rt.measureEffect = null;
+    }
+    if (rt.axeEffect && now - rt.axeEffect.startedAt > rt.axeEffect.durationMs) {
+      rt.axeEffect = null;
+    }
+    if (rt.sproutBlooms.length) {
+      rt.sproutBlooms = rt.sproutBlooms.filter((b) => now - b.startedAt <= b.durationMs);
+    }
+
     return activeTags;
   }
 
@@ -770,7 +822,8 @@ export function createOakRealm({ container, getSettings, getEffectiveTheme, bus,
     }
     const dt = rt.lastFrameMs ? Math.min(0.05, (frameMs - rt.lastFrameMs) / 1000) : 0.016;
     rt.lastFrameMs = frameMs;
-    const activeTags = step(dt, Date.now());
+    const now = Date.now();
+    const activeTags = step(dt, now);
 
     renderOakScene(ctx, {
       width: rt.width,
@@ -778,15 +831,22 @@ export function createOakRealm({ container, getSettings, getEffectiveTheme, bus,
       themeId: getEffectiveTheme(),
       geometry: rt.geometry,
       shade: treeState.shade,
+      gnarlLevel: treeState.gnarlLevel || 0,
+      growthFactor: rt.smoothGrowth ?? 1,
       time: rt.time,
+      nowMs: now,
       windStrength: rt.windStrength,
       resolvedTags: activeTags,
       leaves: rt.leaves,
       fireflies: rt.fireflies,
       ripples: rt.ripples,
       rainDrops: rt.rainDrops,
+      measureEffect: rt.measureEffect,
+      axeEffect: rt.axeEffect,
+      sproutBlooms: rt.sproutBlooms,
       restMode: rt.restMode,
       sleepDimAlpha: rt.sleepDimAlpha,
+      reducedMotion: Boolean(reducedMotionMedia?.matches),
       drawSky: true
     });
     rt.rafId = requestAnimationFrame(animate);
@@ -876,6 +936,7 @@ export function createOakRealm({ container, getSettings, getEffectiveTheme, bus,
       antiDisturbance.reset();
       document.body.classList.remove('sleep-mode');
       rebuildGeometry();
+      rt.smoothGrowth = null;
       persistTree();
       audio.playGuqinNote(0);
       const quote = '新植一株散木，各自曲折，皆不中绳墨。';

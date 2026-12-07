@@ -119,7 +119,7 @@ export function createDazunRealm({ container, getSettings, getEffectiveTheme, bu
               class="dazun-input"
               type="text"
               maxlength="100"
-              placeholder="投入一句闲念（100字以内），系腰浮游于江湖……"
+              placeholder="投入一句闲念，系腰浮游江湖……"
               autocomplete="off"
             />
             <button id="dazun-preset-btn" class="dazun-preset-btn" type="button" title="随手拾一念">随手拾一念</button>

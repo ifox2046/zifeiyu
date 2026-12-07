@@ -552,6 +552,9 @@ export function createLetheRealm({ container, getSettings, bus, audio, onSendToD
     els.textarea.value = '';
     autoGrowTextarea();
     syncWriteFooter('已沉入过往');
+    if (subView === 'stream') {
+      renderStream();
+    }
     setTimeout(() => {
       if (!draft.trim()) syncWriteFooter(null);
     }, 2200);

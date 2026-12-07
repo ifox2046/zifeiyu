@@ -1,11 +1,90 @@
 import { getCanvasPalette, getPaperTile } from './theme.js';
 import { buildTreeGeometry, mulberry32, resolveTagPositions } from '../realms/oak/tree.js';
-import { renderOakScene, roundRectPath } from '../realms/oak/renderer.js';
+import { renderOakScene, roundRectPath, waitForOakAssets } from '../realms/oak/renderer.js';
 import { ZHUANGZI_FALLBACK_QUOTES } from '../realms/oak/dialogues.js';
 
 const POSTCARD_WIDTH = 1200;
 const POSTCARD_HEIGHT = 1600; // Exact 3:4 portrait ratio
 const UNIFIED_COLOPHON = '子非鱼 · 安知鱼之乐';
+
+const imagePromiseCache = new Map();
+
+function getAssetUrl(relPath) {
+  const base = (typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL) || '/';
+  const normalizedBase = base.endsWith('/') ? base : `${base}/`;
+  return `${normalizedBase}${relPath.replace(/^\/+/, '')}`;
+}
+
+function loadExportImage(relPath) {
+  if (typeof Image === 'undefined') return Promise.resolve(null);
+  const url = getAssetUrl(relPath);
+  if (imagePromiseCache.has(url)) return imagePromiseCache.get(url);
+
+  const promise = new Promise((resolve) => {
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => resolve(img.naturalWidth > 0 ? img : null);
+    img.onerror = () => resolve(null);
+    img.src = url;
+  });
+  imagePromiseCache.set(url, promise);
+  return promise;
+}
+
+function tintImageForNight(img, targetRgb, alphaScale = 0.88) {
+  if (!img || typeof document === 'undefined') return img;
+  const w = img.naturalWidth;
+  const h = img.naturalHeight;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d');
+  g.drawImage(img, 0, 0);
+  try {
+    const idata = g.getImageData(0, 0, w, h);
+    const d = idata.data;
+    const [tr, tg, tb] = targetRgb;
+    for (let i = 0; i < d.length; i += 4) {
+      const a = d[i + 3];
+      if (a === 0) continue;
+      const lum = (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) / 255;
+      const shade = 0.46 + (1 - lum) * 0.48;
+      d[i] = Math.min(255, Math.round(tr * shade));
+      d[i + 1] = Math.min(255, Math.round(tg * shade));
+      d[i + 2] = Math.min(255, Math.round(tb * shade));
+      d[i + 3] = Math.min(255, Math.round(a * alphaScale));
+    }
+    g.putImageData(idata, 0, 0);
+  } catch {
+    // ignore readback restrictions
+  }
+  return c;
+}
+
+function dimGourdForNight(img) {
+  if (!img || typeof document === 'undefined') return img;
+  const w = img.naturalWidth;
+  const h = img.naturalHeight;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d');
+  g.drawImage(img, 0, 0);
+  try {
+    const idata = g.getImageData(0, 0, w, h);
+    const d = idata.data;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] === 0) continue;
+      d[i] = Math.round(d[i] * 0.84);
+      d[i + 1] = Math.round(d[i + 1] * 0.84);
+      d[i + 2] = Math.round(d[i + 2] * 0.88);
+    }
+    g.putImageData(idata, 0, 0);
+  } catch {
+    // ignore
+  }
+  return c;
+}
 
 function wrapText(ctx, text, maxWidth) {
   const lines = [];
@@ -95,11 +174,11 @@ function downloadCanvasPNG(canvas, filename) {
 }
 
 /**
- * Export 3:4 high-res (1200x1600) ink postcard for Realm 2: Oak (栖).
+ * Export 3:4 high-res (1200x1600) Song-dynasty ink postcard for Realm 2: Oak (栖).
  */
 export async function exportOakPostcard({ treeState, themeId, latestWhisper, shichen = '未', rainLevel = 0 }) {
   try {
-    await globalThis.document?.fonts?.ready;
+    await Promise.all([globalThis.document?.fonts?.ready, waitForOakAssets()]);
   } catch {
     // ignore
   }
@@ -258,19 +337,28 @@ export async function exportOakPostcard({ treeState, themeId, latestWhisper, shi
 }
 
 /**
- * Export 3:4 high-res (1200x1600) ink postcard for Realm 3: Dazun (游 · 浮游笺).
+ * Export 3:4 high-res (1200x1600) Song-dynasty ink postcard for Realm 3: Dazun (游 · 浮游笺).
  */
 export async function exportDazunPostcard({ gourd, themeId, shichen = '未' }) {
-  try {
-    await globalThis.document?.fonts?.ready;
-  } catch {
-    // ignore
-  }
+  const [mtnImg, waterImg, gourdImg] = await Promise.all([
+    loadExportImage('assets/dazun/mountains-mist.webp'),
+    loadExportImage('assets/dazun/water-strokes.webp'),
+    loadExportImage('assets/dazun/gourd-hero.webp'),
+    (async () => {
+      try {
+        await globalThis.document?.fonts?.ready;
+      } catch {
+        // ignore
+      }
+    })()
+  ]);
+
   const canvas = document.createElement('canvas');
   canvas.width = POSTCARD_WIDTH;
   canvas.height = POSTCARD_HEIGHT;
   const ctx = canvas.getContext('2d');
   const pal = getCanvasPalette(themeId);
+  const isNight = themeId === 'ink';
 
   // 1. Sky + Xuan paper texture
   const bg = ctx.createLinearGradient(0, 0, 0, POSTCARD_HEIGHT);
@@ -288,96 +376,88 @@ export async function exportDazunPostcard({ gourd, themeId, shichen = '未' }) {
     }
   }
 
-  // 2. Mist-faded ink mountain & river wash at bottom third
+  // 2. Song-dynasty Mi-style distant mountains, Xuan-paper river mist & calligraphic water ripples
   const horizonY = POSTCARD_HEIGHT * 0.72;
-  const mtnGrad = ctx.createLinearGradient(0, horizonY - 95, 0, horizonY + 24);
-  mtnGrad.addColorStop(0, pal.hillFar);
-  mtnGrad.addColorStop(0.7, pal.hillFar);
-  mtnGrad.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = mtnGrad;
-  ctx.beginPath();
-  ctx.moveTo(0, horizonY + 24);
-  for (let x = 0; x <= POSTCARD_WIDTH; x += 36) {
-    const y = horizonY - 46 - Math.sin(x * 0.005 + 0.8) * 32 - Math.cos(x * 0.011) * 14;
-    ctx.lineTo(x, y);
+
+  if (mtnImg) {
+    const mtnDraw = isNight ? tintImageForNight(mtnImg, [186, 198, 204], 0.42) : mtnImg;
+    const mW = POSTCARD_WIDTH * 1.04;
+    const mH = mW * (mtnImg.naturalHeight / mtnImg.naturalWidth);
+    ctx.save();
+    ctx.globalAlpha = isNight ? 0.86 : themeId === 'antique' ? 0.48 : 0.54;
+    ctx.drawImage(mtnDraw, -POSTCARD_WIDTH * 0.02, horizonY - mH * 0.82, mW, mH);
+    ctx.restore();
   }
-  ctx.lineTo(POSTCARD_WIDTH, horizonY + 24);
-  ctx.closePath();
-  ctx.fill();
 
-  ctx.fillStyle = pal.waterFar;
-  ctx.fillRect(0, horizonY, POSTCARD_WIDTH, POSTCARD_HEIGHT - horizonY);
+  // Seamless Xuan-paper river atmosphere (no hard horizontal cut)
+  const riverMist = ctx.createLinearGradient(0, horizonY - 40, 0, POSTCARD_HEIGHT);
+  riverMist.addColorStop(0, 'rgba(0, 0, 0, 0)');
+  riverMist.addColorStop(0.45, isNight ? 'rgba(92, 111, 124, 0.06)' : 'rgba(106, 112, 104, 0.04)');
+  riverMist.addColorStop(1, isNight ? 'rgba(92, 111, 124, 0.14)' : 'rgba(106, 112, 104, 0.10)');
+  ctx.fillStyle = riverMist;
+  ctx.fillRect(0, horizonY - 40, POSTCARD_WIDTH, POSTCARD_HEIGHT - horizonY + 40);
 
-  // Flowing water ink lines
-  ctx.strokeStyle = pal.waterLine;
-  ctx.lineWidth = 1.6;
-  for (let r = 0; r < 9; r++) {
-    const wy = horizonY + 38 + r * 38;
+  if (waterImg) {
+    const waterDraw = isNight ? tintImageForNight(waterImg, [192, 202, 208], 0.48) : waterImg;
+    const wW = POSTCARD_WIDTH * 1.1;
+    const wH = wW * (waterImg.naturalHeight / waterImg.naturalWidth);
+    ctx.save();
+    ctx.globalAlpha = isNight ? 0.72 : 0.64;
+    ctx.drawImage(waterDraw, -POSTCARD_WIDTH * 0.05, horizonY - 24, wW, wH);
+    ctx.restore();
+  }
+
+  // Hand-painted Five-Dan Giant Gourd drifting gracefully on the lower-right river
+  if (gourdImg) {
+    const gourdDraw = isNight ? dimGourdForNight(gourdImg) : gourdImg;
+    const gw = 250;
+    const gh = gw * (gourdImg.naturalHeight / gourdImg.naturalWidth);
+    const gx = POSTCARD_WIDTH * 0.74;
+    const gy = horizonY + 72;
+
+    ctx.save();
+    ctx.translate(gx, gy);
+    ctx.rotate(-0.08);
+    // Soft ink-wash contact shadow & waterline wisps
+    ctx.fillStyle = pal.inkPrimary;
+    ctx.globalAlpha = 0.07;
     ctx.beginPath();
-    for (let x = 60; x <= POSTCARD_WIDTH - 60; x += 28) {
-      const yy = wy + Math.sin(x * 0.012 + r * 1.3) * 6;
-      if (x === 60) ctx.moveTo(x, yy);
-      else ctx.lineTo(x, yy);
-    }
+    ctx.ellipse(-6, gh * 0.44, gw * 0.36, 11, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.globalAlpha = isNight ? 0.90 : 0.94;
+    ctx.drawImage(gourdDraw, -gw * 0.5, -gh * 0.52, gw, gh);
+
+    ctx.strokeStyle = pal.inkPrimary;
+    ctx.globalAlpha = 0.24;
+    ctx.lineWidth = 1.4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-gw * 0.4, gh * 0.44);
+    ctx.quadraticCurveTo(0, gh * 0.5, gw * 0.42, gh * 0.43);
     ctx.stroke();
+    ctx.restore();
+  } else {
+    // Graceful vector fallback if image unavailable
+    ctx.save();
+    ctx.translate(POSTCARD_WIDTH * 0.75, horizonY + 62);
+    ctx.rotate(-0.14);
+    ctx.globalAlpha = 0.72;
+    ctx.fillStyle = pal.gourdFill;
+    ctx.strokeStyle = pal.gourdStroke;
+    ctx.lineWidth = 2.1;
+    ctx.beginPath();
+    ctx.moveTo(2, -74);
+    ctx.bezierCurveTo(30, -74, 38, -36, 19, -15);
+    ctx.bezierCurveTo(50, -3, 62, 40, 39, 57);
+    ctx.bezierCurveTo(18, 70, -20, 70, -40, 56);
+    ctx.bezierCurveTo(-63, 38, -50, -4, -18, -15);
+    ctx.bezierCurveTo(-36, -37, -27, -74, 2, -74);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
   }
-
-  // Sculpted double-bulb giant gourd drifting gracefully on the lower-right river
-  ctx.save();
-  ctx.translate(POSTCARD_WIDTH * 0.75, horizonY + 62);
-  ctx.rotate(-0.14);
-  ctx.scale(1.12, 1.12);
-
-  // Water reflection ellipse
-  ctx.fillStyle = pal.inkPrimary;
-  ctx.globalAlpha = 0.09;
-  ctx.beginPath();
-  ctx.ellipse(0, 62, 62, 13, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Organic double-bulb gourd body
-  ctx.globalAlpha = 0.72;
-  const gGrad = ctx.createRadialGradient(-18, -14, 10, 0, 10, 74);
-  gGrad.addColorStop(0, pal.gourdFill);
-  gGrad.addColorStop(1, pal.gourdShade);
-  ctx.fillStyle = gGrad;
-  ctx.strokeStyle = pal.gourdStroke;
-  ctx.lineWidth = 2.1;
-  ctx.beginPath();
-  ctx.moveTo(2, -74);
-  ctx.bezierCurveTo(30, -74, 38, -36, 19, -15);
-  ctx.bezierCurveTo(50, -3, 62, 40, 39, 57);
-  ctx.bezierCurveTo(18, 70, -20, 70, -40, 56);
-  ctx.bezierCurveTo(-63, 38, -50, -4, -18, -15);
-  ctx.bezierCurveTo(-36, -37, -27, -74, 2, -74);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  // Twisted gourd stem
-  ctx.lineWidth = 3.4;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(1, -74);
-  ctx.bezierCurveTo(4, -88, 12, -94, 20, -90);
-  ctx.stroke();
-
-  // Vermilion waist silk cord & trailing tassels
-  ctx.globalAlpha = 0.86;
-  ctx.strokeStyle = pal.sealRed;
-  ctx.lineWidth = 3.6;
-  ctx.beginPath();
-  ctx.moveTo(-20, -15);
-  ctx.quadraticCurveTo(0, -7, 20, -15);
-  ctx.stroke();
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(18, -14);
-  ctx.bezierCurveTo(30, -5, 36, 8, 39, 24);
-  ctx.moveTo(16, -12);
-  ctx.bezierCurveTo(24, 2, 26, 14, 24, 30);
-  ctx.stroke();
-  ctx.restore();
 
   // Outer hairline mount frame
   ctx.save();
@@ -399,7 +479,6 @@ export async function exportDazunPostcard({ gourd, themeId, shichen = '未' }) {
   ctx.fillText(`游 · 大樽浮游笺 · ${gourd.dimension}`, left, y);
   y += 58;
 
-  // Original idle thought block
   ctx.fillStyle = pal.inkMuted;
   ctx.font = '400 22px "Noto Serif SC", "Songti SC", "SimSun", "NSimSun", serif';
   ctx.fillText('起念：', left, y);
@@ -412,7 +491,6 @@ export async function exportDazunPostcard({ gourd, themeId, shichen = '未' }) {
     y += 42;
   }
 
-  // Divider hairline
   y += 26;
   ctx.strokeStyle = themeId === 'ink' ? 'rgba(232, 226, 214, 0.18)' : 'rgba(54, 46, 38, 0.18)';
   ctx.lineWidth = 1;
@@ -422,15 +500,13 @@ export async function exportDazunPostcard({ gourd, themeId, shichen = '未' }) {
   ctx.stroke();
   y += 44;
 
-  // Elevated Title
   ctx.fillStyle = pal.inkPrimary;
   ctx.font = '600 46px "Noto Serif SC", "Songti SC", "SimSun", "NSimSun", serif';
   ctx.fillText(gourd.title || '浮游江海', left, y);
   y += 80;
 
-  // Elevated Body (120-200 chars)
   ctx.fillStyle = pal.inkPrimary;
-  ctx.font = '400 30px "Songti SC", "STSong", "Noto Serif SC", serif';
+  ctx.font = '400 30px "Noto Serif SC", "Songti SC", "SimSun", "NSimSun", serif';
   for (const seg of wrapText(ctx, gourd.body || '', maxW)) {
     if (y > POSTCARD_HEIGHT - 270) break;
     ctx.fillText(seg, left, y);
