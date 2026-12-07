@@ -11,6 +11,8 @@ import {
   PRESET_BURDENS,
   BURDEN_RESPONSES,
   ANTI_DISTURBANCE_WHISPERS,
+  RAIN_WIND_ENTER_WHISPERS,
+  RAIN_WIND_EXIT_WHISPERS,
   CROSS_REALM_WHISPERS
 } from './dialogues.js';
 
@@ -70,7 +72,7 @@ function formatRestSummary(totalSeconds) {
 /**
  * Realm 2: 栖（电子栎树）controller.
  */
-export function createOakRealm({ container, getSettings, getEffectiveTheme, bus, audio, onRestChange, onStatusChange }) {
+export function createOakRealm({ container, getSettings, getEffectiveTheme, bus, audio, onRestChange, onRainWindChange, onStatusChange }) {
   let treeState = loadOakState();
   const offlineGrowth = applyOfflineGrowth(treeState, Date.now());
   saveOakState(treeState);
@@ -95,11 +97,16 @@ export function createOakRealm({ container, getSettings, getEffectiveTheme, bus,
     restTimerId: null,
     verdictIdx: 0,
     axeIdx: 0,
+    rainEnterIdx: 0,
+    rainExitIdx: 0,
+    rainWindMode: false,
+    rainVisualLevel: 0,
     geometry: null,
     leaves: [],
     fireflies: [],
     ripples: [],
     rainDrops: [],
+    rainRipples: [],
     measureEffect: null,
     axeEffect: null,
     sproutBlooms: [],
@@ -154,7 +161,7 @@ export function createOakRealm({ container, getSettings, getEffectiveTheme, bus,
           <button id="oak-btn-measure" class="action-btn" type="button">匠石量材</button>
           <button id="oak-btn-axe" class="action-btn" type="button">试以斧斤</button>
           <button id="oak-btn-burden" class="action-btn primary-seal" type="button">执念挂签</button>
-          <button id="oak-btn-wind" class="action-btn" type="button">拂风</button>
+          <button id="oak-btn-wind" class="action-btn" type="button" aria-pressed="false" title="开启或收起微雨听风意境">微雨听风</button>
           <button id="oak-btn-rest" class="action-btn" type="button">树下小憩</button>
           <button id="oak-btn-export" class="action-btn" type="button" title="拓印 3:4 水墨明信片 PNG">拓印</button>
         </div>
@@ -532,14 +539,48 @@ export function createOakRealm({ container, getSettings, getEffectiveTheme, bus,
     return false;
   }
 
+  function getEffectiveRainLevel() {
+    const s = getSettings();
+    const soundRain = s.soundEnabled ? s.volumes.rain : 0;
+    return Math.max(rt.rainWindMode ? 0.68 : 0, soundRain);
+  }
+
+  function syncRainWindButton() {
+    els.btnWind.classList.toggle('is-active', rt.rainWindMode);
+    els.btnWind.setAttribute('aria-pressed', String(rt.rainWindMode));
+    els.btnWind.title = rt.rainWindMode ? '再次点击雨歇归晴' : '开启微雨听风意境';
+  }
+
+  function setRainWindMode(next) {
+    const target = Boolean(next);
+    if (rt.rainWindMode === target) return;
+    rt.rainWindMode = target;
+    syncRainWindButton();
+    onRainWindChange?.(rt.rainWindMode);
+
+    if (rt.rainWindMode) {
+      rt.windTarget = 2.35;
+      shakeCanopyLeaves(14);
+      audio.playGuqinNote(5);
+      const w = RAIN_WIND_ENTER_WHISPERS[rt.rainEnterIdx % RAIN_WIND_ENTER_WHISPERS.length];
+      rt.rainEnterIdx += 1;
+      rt.latestWhisper = { type: 'single', quote: w.quote, sub: w.sub };
+      showWhisper({ quote: w.quote, sub: w.sub, durationMs: 4800 });
+    } else {
+      rt.windTarget = 0.72;
+      audio.playGuqinNote(2);
+      const w = RAIN_WIND_EXIT_WHISPERS[rt.rainExitIdx % RAIN_WIND_EXIT_WHISPERS.length];
+      rt.rainExitIdx += 1;
+      rt.latestWhisper = { type: 'single', quote: w.quote, sub: w.sub };
+      showWhisper({ quote: w.quote, sub: w.sub, durationMs: 4400 });
+    }
+  }
+
   const ecology = new OakEcologyEngine({
     getSettings,
     getThemeId: getEffectiveTheme,
     getThemeLabel: () => getThemeMeta(getEffectiveTheme()).label,
-    getRainLevel: () => {
-      const s = getSettings();
-      return s.soundEnabled ? s.volumes.rain : 0;
-    },
+    getRainLevel: getEffectiveRainLevel,
     isSleeping: () => antiDisturbance.isSleeping(Date.now()),
     onPhenology(line) {
       if (!active) return;
@@ -638,26 +679,19 @@ export function createOakRealm({ container, getSettings, getEffectiveTheme, bus,
 
   els.btnWind.addEventListener('click', () => {
     if (antiDisturbance.isSleeping(Date.now())) return;
-    rt.windTarget = 2.65;
-    audio.playGuqinNote(5);
-    shakeCanopyLeaves(14);
-    const quote = '清风拂过百围树冠，叶声沙沙。';
-    const sub = '风来不迎，风去不留。';
-    rt.latestWhisper = { type: 'single', quote, sub };
-    showWhisper({ quote, sub, durationMs: 4200 });
+    setRainWindMode(!rt.rainWindMode);
   });
 
   els.btnRest.addEventListener('click', () => setRestMode(!rt.restMode));
   els.exitRestBtn.addEventListener('click', () => setRestMode(false));
 
   els.btnExport.addEventListener('click', () => {
-    const s = getSettings();
     exportOakPostcard({
       treeState,
       themeId: getEffectiveTheme(),
       latestWhisper: rt.latestWhisper,
       shichen: getShichen(),
-      rainLevel: s.soundEnabled ? s.volumes.rain : 0
+      rainLevel: getEffectiveRainLevel()
     }).then((ok) => {
       if (ok) {
         showWhisper({ quote: '已拓印一幅散木水墨。', sub: '3:4 竖版明信片已存至本地。', durationMs: 3600 });
@@ -708,9 +742,12 @@ export function createOakRealm({ container, getSettings, getEffectiveTheme, bus,
     const reduced = Boolean(reducedMotionMedia?.matches);
     rt.time += dt * (reduced ? 0.08 : sleeping ? 0.35 : 1);
 
+    const windBaseline = rt.rainWindMode ? 1.28 + Math.sin(rt.time * 0.55) * 0.28 : 0.45;
     rt.windStrength += (rt.windTarget - rt.windStrength) * Math.min(1, dt * 2.2);
-    if (rt.windTarget > 0.45) {
-      rt.windTarget += (0.45 - rt.windTarget) * Math.min(1, dt * 0.75);
+    if (rt.windTarget > windBaseline) {
+      rt.windTarget += (windBaseline - rt.windTarget) * Math.min(1, dt * 0.75);
+    } else if (rt.rainWindMode) {
+      rt.windTarget = windBaseline;
     }
     audio.updateWind(rt.windStrength);
 
@@ -754,25 +791,52 @@ export function createOakRealm({ container, getSettings, getEffectiveTheme, bus,
       if (lf.alpha <= 0 || lf.x > rt.width + 40 || lf.x < -40) rt.leaves.splice(i, 1);
     }
 
-    const s = getSettings();
-    const rainLevel = s.soundEnabled ? s.volumes.rain : 0;
-    const desiredDrops = rainLevel > 0.04 ? Math.floor(24 + rainLevel * 65) : 0;
+    const targetRain = getEffectiveRainLevel();
+    rt.rainVisualLevel = reduced
+      ? targetRain
+      : rt.rainVisualLevel + (targetRain - rt.rainVisualLevel) * Math.min(1, dt * 2.4);
+    const desiredDrops = rt.rainVisualLevel > 0.04 ? Math.floor(28 + rt.rainVisualLevel * 72) : 0;
     while (rt.rainDrops.length < desiredDrops) {
+      const layer = Math.random() < 0.42 ? 1 : 0;
       rt.rainDrops.push({
-        x: Math.random() * (rt.width + 120),
+        x: Math.random() * (rt.width + 160),
         y: Math.random() * rt.height,
-        len: 12 + Math.random() * 18,
-        speed: 8 + Math.random() * 5
+        len: layer ? 16 + Math.random() * 20 : 10 + Math.random() * 14,
+        speed: layer ? 9.5 + Math.random() * 5 : 6.5 + Math.random() * 3.5,
+        layer
       });
     }
     if (rt.rainDrops.length > desiredDrops) rt.rainDrops.length = desiredDrops;
-    for (const d of rt.rainDrops) {
-      d.x -= d.speed * 0.22 * stepMul;
-      d.y += d.speed * stepMul;
-      if (d.y > rt.height + 20 || d.x < -20) {
-        d.x = Math.random() * (rt.width + 140);
-        d.y = -20 - Math.random() * 60;
+    const slantFactor = 0.2 + Math.min(0.18, rt.windStrength * 0.065);
+    if (!reduced) {
+      for (const d of rt.rainDrops) {
+        d.x -= d.speed * slantFactor * stepMul;
+        d.y += d.speed * stepMul;
+        if (d.y > rt.height + 20 || d.x < -30) {
+          d.x = Math.random() * (rt.width + 180);
+          d.y = -20 - Math.random() * 60;
+        }
       }
+      if (rt.rainVisualLevel > 0.12 && rt.geometry && Math.random() < (0.06 + rt.rainVisualLevel * 0.12) * stepMul) {
+        const gY = rt.geometry.groundY;
+        const sc = rt.geometry.scale || 1;
+        rt.rainRipples.push({
+          x: rt.width * (0.14 + Math.random() * 0.72),
+          y: gY + (Math.random() - 0.35) * 42 * sc,
+          rx: 2.5,
+          maxRx: 14 + Math.random() * 18,
+          alpha: 0.72
+        });
+        if (rt.rainRipples.length > 22) rt.rainRipples.shift();
+      }
+      for (let i = rt.rainRipples.length - 1; i >= 0; i--) {
+        const rr = rt.rainRipples[i];
+        rr.rx += 0.48 * stepMul;
+        rr.alpha -= 0.024 * stepMul;
+        if (rr.alpha <= 0 || rr.rx >= rr.maxRx) rt.rainRipples.splice(i, 1);
+      }
+    } else if (rt.rainRipples.length) {
+      rt.rainRipples.length = 0;
     }
 
     const themeId = getEffectiveTheme();
@@ -841,6 +905,8 @@ export function createOakRealm({ container, getSettings, getEffectiveTheme, bus,
       fireflies: rt.fireflies,
       ripples: rt.ripples,
       rainDrops: rt.rainDrops,
+      rainRipples: rt.rainRipples,
+      rainLevel: rt.rainVisualLevel,
       measureEffect: rt.measureEffect,
       axeEffect: rt.axeEffect,
       sproutBlooms: rt.sproutBlooms,

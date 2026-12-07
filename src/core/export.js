@@ -219,11 +219,12 @@ export async function exportOakPostcard({ treeState, themeId, latestWhisper, shi
 
   const rainDrops = [];
   if (rainLevel > 0.05) {
-    for (let i = 0; i < Math.floor(45 * rainLevel); i++) {
+    for (let i = 0; i < Math.floor(58 * rainLevel); i++) {
       rainDrops.push({
         x: rand() * POSTCARD_WIDTH,
         y: rand() * POSTCARD_HEIGHT * 0.85,
-        len: 22 + rand() * 34
+        len: 26 + rand() * 38,
+        layer: i % 2
       });
     }
   }
@@ -253,6 +254,7 @@ export async function exportOakPostcard({ treeState, themeId, latestWhisper, shi
     fireflies,
     ripples: [],
     rainDrops,
+    rainLevel,
     restMode: false,
     sleepDimAlpha: 0,
     drawSky: true,

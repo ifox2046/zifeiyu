@@ -1144,6 +1144,23 @@ body.sleep-mode #oak-canvas {
   color: var(--seal-on);
 }
 
+.action-btn.is-active {
+  border-color: var(--ink);
+  color: var(--ink);
+  background: var(--paper-hover);
+}
+
+.action-btn.is-active::before {
+  content: '';
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--seal);
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
 .hint-caption {
   font-size: 11.5px;
   color: var(--ink-muted);

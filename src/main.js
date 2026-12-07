@@ -319,6 +319,9 @@ const realms = {
     bus,
     audio,
     onRestChange() {},
+    onRainWindChange(enabled) {
+      handleOakRainWindSound(enabled);
+    },
     onStatusChange: setByokStatus
   }),
   dazun: createDazunRealm({
@@ -361,12 +364,50 @@ els.realmButtons.forEach((btn) => {
 });
 
 // Sound toggle & sliders
+let rainWindAudioSnapshot = null;
+
 function toggleSound(explicit) {
   const next = typeof explicit === 'boolean' ? explicit : !settings.soundEnabled;
   settings.soundEnabled = next;
   audio.setEnabled(next);
   syncAudioUI();
   saveSettings(settings);
+}
+
+function handleOakRainWindSound(enabled) {
+  if (enabled) {
+    rainWindAudioSnapshot = {
+      wasEnabled: Boolean(settings.soundEnabled),
+      prevRain: settings.volumes.rain,
+      prevWind: settings.volumes.wind
+    };
+    settings.volumes.rain = Math.max(settings.volumes.rain || 0, 0.62);
+    settings.volumes.wind = Math.max(settings.volumes.wind || 0, 0.52);
+    audio.setTrackVolume('rain', settings.volumes.rain);
+    audio.setTrackVolume('wind', settings.volumes.wind);
+    if (!settings.soundEnabled) {
+      toggleSound(true);
+    } else {
+      syncAudioUI();
+      saveSettings(settings);
+    }
+    return;
+  }
+
+  if (rainWindAudioSnapshot) {
+    const snap = rainWindAudioSnapshot;
+    rainWindAudioSnapshot = null;
+    settings.volumes.rain = snap.prevRain;
+    settings.volumes.wind = snap.prevWind;
+    audio.setTrackVolume('rain', settings.volumes.rain);
+    audio.setTrackVolume('wind', settings.volumes.wind);
+    if (!snap.wasEnabled && settings.soundEnabled) {
+      toggleSound(false);
+    } else {
+      syncAudioUI();
+      saveSettings(settings);
+    }
+  }
 }
 
 els.soundBtn.addEventListener('click', () => toggleSound());

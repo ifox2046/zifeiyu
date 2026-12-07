@@ -284,6 +284,8 @@ export function renderOakScene(ctx, options) {
     fireflies = [],
     ripples = [],
     rainDrops = [],
+    rainRipples = [],
+    rainLevel = 0,
     measureEffect = null,
     axeEffect = null,
     sproutBlooms = [],
@@ -352,6 +354,24 @@ export function renderOakScene(ctx, options) {
       ctx.drawImage(mtnDraw, (width - mtnW) * 0.5, groundY - mtnH * 0.86, mtnW, mtnH);
       ctx.restore();
     }
+  }
+
+  // 2b. Subtle mountain rain-mist veil when 微雨听风 is active
+  if (rainLevel > 0.03) {
+    ctx.save();
+    const mistGrad = ctx.createLinearGradient(0, 0, 0, groundY + 40 * scale);
+    if (isNight) {
+      mistGrad.addColorStop(0, `rgba(176, 196, 202, ${(0.065 * rainLevel).toFixed(4)})`);
+      mistGrad.addColorStop(0.6, `rgba(148, 168, 174, ${(0.04 * rainLevel).toFixed(4)})`);
+      mistGrad.addColorStop(1, 'rgba(148, 168, 174, 0)');
+    } else {
+      mistGrad.addColorStop(0, `rgba(74, 96, 102, ${(0.058 * rainLevel).toFixed(4)})`);
+      mistGrad.addColorStop(0.55, `rgba(92, 112, 116, ${(0.035 * rainLevel).toFixed(4)})`);
+      mistGrad.addColorStop(1, 'rgba(92, 112, 116, 0)');
+    }
+    ctx.fillStyle = mistGrad;
+    ctx.fillRect(0, 0, width, groundY + 40 * scale);
+    ctx.restore();
   }
 
   // Song-dynasty wet-on-wet dappled ink tree shade (破墨晕染斑驳树荫)
@@ -730,17 +750,49 @@ export function renderOakScene(ctx, options) {
     ctx.restore();
   }
 
-  // 9. Fine slanted ink drizzle
+  // 9. Fine slanted ink drizzle (two calligraphic depth layers + ground moisture ripples)
   if (rainDrops.length) {
+    const slant = 0.2 + Math.min(0.18, windStrength * 0.065);
+    const rainStrokeScale = Math.max(1, scale * 0.76);
     ctx.save();
     ctx.strokeStyle = pal.rain;
-    ctx.lineWidth = 1;
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 0.85 * rainStrokeScale;
+    ctx.globalAlpha = 0.68;
     ctx.beginPath();
-    for (const drop of rainDrops) {
+    for (let i = 0; i < rainDrops.length; i++) {
+      const drop = rainDrops[i];
+      if ((drop.layer || 0) !== 0) continue;
       ctx.moveTo(drop.x, drop.y);
-      ctx.lineTo(drop.x - drop.len * 0.22, drop.y + drop.len);
+      ctx.lineTo(drop.x - drop.len * slant, drop.y + drop.len);
     }
     ctx.stroke();
+
+    ctx.lineWidth = 1.15 * rainStrokeScale;
+    ctx.globalAlpha = 0.96;
+    ctx.beginPath();
+    for (let i = 0; i < rainDrops.length; i++) {
+      const drop = rainDrops[i];
+      if ((drop.layer || 0) === 0) continue;
+      ctx.moveTo(drop.x, drop.y);
+      ctx.lineTo(drop.x - drop.len * slant, drop.y + drop.len);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  if (!reducedMotion && rainRipples.length) {
+    ctx.save();
+    ctx.lineWidth = 0.95;
+    ctx.lineCap = 'round';
+    for (const rr of rainRipples) {
+      ctx.strokeStyle = isNight
+        ? `rgba(196, 212, 208, ${(rr.alpha * 0.42).toFixed(4)})`
+        : `rgba(74, 102, 98, ${(rr.alpha * 0.36).toFixed(4)})`;
+      ctx.beginPath();
+      ctx.ellipse(rr.x, rr.y, rr.rx, rr.rx * 0.24, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
