@@ -6,6 +6,8 @@
 
 [中文](#中文说明) | [English](#english)
 
+> **姊妹项目**：三境中的「忘」源自独立项目 [**忘川笔记 · Lethe Notes**](https://github.com/ifox2046/lethe-notes)，只想用忘川的话可以直接去那边。在线体验：[大陆入口](https://lethe-notes.netlify.app) · [海外入口](https://lethe-notes.vercel.app)
+
 ---
 
 ## 中文说明
