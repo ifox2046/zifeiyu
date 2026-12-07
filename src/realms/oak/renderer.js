@@ -714,7 +714,9 @@ export function renderOakScene(ctx, options) {
       ty = trunkBaseY + lx * sinSway + ly * cosSway;
     }
 
-    const swing = Math.sin(time * 1.45 + tag.phase) * (0.09 + windStrength * 0.16 + (1 - alpha) * 0.08);
+    const swing = reducedMotion
+      ? 0
+      : Math.sin(time * 1.45 + tag.phase) * (0.09 + windStrength * 0.16 + (1 - alpha) * 0.08);
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.translate(tx, ty);
@@ -752,7 +754,7 @@ export function renderOakScene(ctx, options) {
 
   // 9. Fine slanted ink drizzle (two calligraphic depth layers + ground moisture ripples)
   if (rainDrops.length) {
-    const slant = 0.2 + Math.min(0.18, windStrength * 0.065);
+    const slant = reducedMotion ? 0.22 : 0.2 + Math.min(0.18, windStrength * 0.065);
     const rainStrokeScale = Math.max(1, scale * 0.76);
     ctx.save();
     ctx.strokeStyle = pal.rain;
@@ -797,19 +799,21 @@ export function renderOakScene(ctx, options) {
   }
 
   // 10. Tapered calligraphic falling oak leaves
-  for (const lf of leaves) {
-    ctx.save();
-    ctx.translate(lf.x, lf.y);
-    ctx.rotate(lf.rot);
-    ctx.globalAlpha = Math.max(0, lf.alpha);
-    ctx.fillStyle = lf.inkLeaf ? pal.trunk : pal.leaf;
-    ctx.beginPath();
-    ctx.moveTo(-lf.size * 1.15, 0);
-    ctx.quadraticCurveTo(0, -lf.size * 0.62, lf.size * 1.15, 0);
-    ctx.quadraticCurveTo(0, lf.size * 0.56, -lf.size * 1.15, 0);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
+  if (!reducedMotion) {
+    for (const lf of leaves) {
+      ctx.save();
+      ctx.translate(lf.x, lf.y);
+      ctx.rotate(lf.rot);
+      ctx.globalAlpha = Math.max(0, lf.alpha);
+      ctx.fillStyle = lf.inkLeaf ? pal.trunk : pal.leaf;
+      ctx.beginPath();
+      ctx.moveTo(-lf.size * 1.15, 0);
+      ctx.quadraticCurveTo(0, -lf.size * 0.62, lf.size * 1.15, 0);
+      ctx.quadraticCurveTo(0, lf.size * 0.56, -lf.size * 1.15, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
   }
 
   // 11. Night fireflies / rest-mode motes

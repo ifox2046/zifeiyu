@@ -371,8 +371,9 @@ export function createOakRealm({ container, getSettings, getEffectiveTheme, bus,
   function triggerSleepCooldown() {
     document.body.classList.add('sleep-mode');
     rt.windTarget = 2.8;
-    shakeCanopyLeaves(24);
+    if (!reducedMotionMedia?.matches) shakeCanopyLeaves(24);
     ecology.stopPlayback();
+    syncRainWindButton();
 
     const msg = ANTI_DISTURBANCE_WHISPERS[Math.floor(Math.random() * ANTI_DISTURBANCE_WHISPERS.length)];
     rt.latestWhisper = { type: 'single', quote: msg, sub: '' };
@@ -382,6 +383,7 @@ export function createOakRealm({ container, getSettings, getEffectiveTheme, bus,
     sleepWakeTimer = setTimeout(() => {
       document.body.classList.remove('sleep-mode');
       sleepWakeTimer = null;
+      syncRainWindButton();
     }, antiDisturbance.sleepMs + 120);
   }
 
@@ -546,8 +548,11 @@ export function createOakRealm({ container, getSettings, getEffectiveTheme, bus,
   }
 
   function syncRainWindButton() {
+    const sleeping = antiDisturbance.isSleeping(Date.now());
     els.btnWind.classList.toggle('is-active', rt.rainWindMode);
     els.btnWind.setAttribute('aria-pressed', String(rt.rainWindMode));
+    // During sleep cooldown, still allow stopping active rain/wind while disabling fresh start
+    els.btnWind.disabled = sleeping && !rt.rainWindMode;
     els.btnWind.title = rt.rainWindMode ? '再次点击雨歇归晴' : '开启微雨听风意境';
   }
 
@@ -560,7 +565,7 @@ export function createOakRealm({ container, getSettings, getEffectiveTheme, bus,
 
     if (rt.rainWindMode) {
       rt.windTarget = 2.35;
-      shakeCanopyLeaves(14);
+      if (!reducedMotionMedia?.matches) shakeCanopyLeaves(14);
       audio.playGuqinNote(5);
       const w = RAIN_WIND_ENTER_WHISPERS[rt.rainEnterIdx % RAIN_WIND_ENTER_WHISPERS.length];
       rt.rainEnterIdx += 1;
@@ -678,7 +683,7 @@ export function createOakRealm({ container, getSettings, getEffectiveTheme, bus,
   els.btnBurden.addEventListener('click', () => openModal('oak-burden-modal'));
 
   els.btnWind.addEventListener('click', () => {
-    if (antiDisturbance.isSleeping(Date.now())) return;
+    if (antiDisturbance.isSleeping(Date.now()) && !rt.rainWindMode) return;
     setRainWindMode(!rt.rainWindMode);
   });
 
@@ -782,13 +787,17 @@ export function createOakRealm({ container, getSettings, getEffectiveTheme, bus,
     }
 
     const stepMul = dt * 60;
-    for (let i = rt.leaves.length - 1; i >= 0; i--) {
-      const lf = rt.leaves[i];
-      lf.x += (lf.vx + Math.sin(rt.time * 1.8 + lf.swayPhase) * 0.55 + rt.windStrength * 0.45) * stepMul;
-      lf.y += lf.vy * stepMul;
-      lf.rot += lf.vrot * stepMul;
-      if (lf.y > rt.height * 0.88) lf.alpha -= 0.02 * stepMul;
-      if (lf.alpha <= 0 || lf.x > rt.width + 40 || lf.x < -40) rt.leaves.splice(i, 1);
+    if (reduced) {
+      if (rt.leaves.length) rt.leaves.length = 0;
+    } else {
+      for (let i = rt.leaves.length - 1; i >= 0; i--) {
+        const lf = rt.leaves[i];
+        lf.x += (lf.vx + Math.sin(rt.time * 1.8 + lf.swayPhase) * 0.55 + rt.windStrength * 0.45) * stepMul;
+        lf.y += lf.vy * stepMul;
+        lf.rot += lf.vrot * stepMul;
+        if (lf.y > rt.height * 0.88) lf.alpha -= 0.02 * stepMul;
+        if (lf.alpha <= 0 || lf.x > rt.width + 40 || lf.x < -40) rt.leaves.splice(i, 1);
+      }
     }
 
     const targetRain = getEffectiveRainLevel();
@@ -1000,7 +1009,10 @@ export function createOakRealm({ container, getSettings, getEffectiveTheme, bus,
       treeState.years = 800 + Math.floor(Math.random() * 900);
       treeState.shade = 240 + Math.floor(Math.random() * 180);
       antiDisturbance.reset();
+      clearTimeout(sleepWakeTimer);
+      sleepWakeTimer = null;
       document.body.classList.remove('sleep-mode');
+      syncRainWindButton();
       rebuildGeometry();
       rt.smoothGrowth = null;
       persistTree();

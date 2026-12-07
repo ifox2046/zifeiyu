@@ -1,20 +1,37 @@
-const { app, BrowserWindow, Menu, protocol, shell, dialog } = require('electron');
+const { app, BrowserWindow, Menu, protocol, shell, dialog, ipcMain, session } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
+const { Readable } = require('node:stream');
 
 const APP_SCHEME = 'app';
 const APP_HOST = 'zifeiyu';
 const DIST_DIR = path.resolve(__dirname, '..', 'dist');
+let DIST_REAL_DIR = DIST_DIR;
+try {
+  DIST_REAL_DIR = fs.realpathSync(DIST_DIR);
+} catch {
+  DIST_REAL_DIR = DIST_DIR;
+}
 
-// Portable mode: keep local data alongside the portable executable when writable
+// Portable mode: verify true write permission via exclusive temp file creation (handles Windows ACLs)
+let portableUsingLocalData = false;
 if (process.env.PORTABLE_EXECUTABLE_DIR) {
   const portableDataDir = path.join(process.env.PORTABLE_EXECUTABLE_DIR, 'ZifeiyuData');
+  const probeFile = path.join(portableDataDir, `.zifeiyu-write-probe-${process.pid}-${Date.now()}`);
   try {
     fs.mkdirSync(portableDataDir, { recursive: true });
-    fs.accessSync(portableDataDir, fs.constants.W_OK);
+    const fd = fs.openSync(probeFile, 'wx');
+    fs.closeSync(fd);
+    fs.unlinkSync(probeFile);
     app.setPath('userData', portableDataDir);
+    portableUsingLocalData = true;
   } catch {
-    // Fall back to default userData directory if portable folder is read-only
+    try {
+      fs.unlinkSync(probeFile);
+    } catch {
+      // ignore cleanup error
+    }
+    portableUsingLocalData = false;
   }
 }
 
@@ -47,29 +64,100 @@ const MIME_TYPES = {
   '.ttf': 'font/ttf'
 };
 
-function resolveDistFile(reqUrl) {
+function isTrustedAppUrl(rawUrl) {
+  try {
+    const u = new URL(rawUrl);
+    return (
+      u.protocol === `${APP_SCHEME}:` &&
+      u.hostname === APP_HOST &&
+      u.port === '' &&
+      u.username === '' &&
+      u.password === ''
+    );
+  } catch {
+    return false;
+  }
+}
+
+function isInsideDir(rootDir, targetPath) {
+  const rel = path.relative(rootDir, targetPath);
+  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+}
+
+async function resolveDistFile(reqUrl) {
+  if (!isTrustedAppUrl(reqUrl)) {
+    return { status: 403, path: null };
+  }
   const parsed = new URL(reqUrl);
-  let relPath = decodeURIComponent(parsed.pathname || '/');
+  let relPath;
+  try {
+    relPath = decodeURIComponent(parsed.pathname || '/');
+  } catch {
+    return { status: 400, path: null };
+  }
+  if (relPath.includes('\0') || relPath.includes('\\')) {
+    return { status: 400, path: null };
+  }
   if (relPath === '/' || relPath === '') {
     relPath = '/index.html';
   }
-  const normalized = path.normalize(relPath).replace(/^(\.\.[/\\])+/, '').replace(/^[/\\]+/, '');
-  const fullPath = path.resolve(DIST_DIR, normalized);
-  if (!fullPath.startsWith(DIST_DIR)) {
-    return null;
+
+  const candidate = path.resolve(DIST_DIR, relPath.replace(/^\/+/, ''));
+  if (!isInsideDir(DIST_DIR, candidate)) {
+    return { status: 403, path: null };
   }
-  if (fs.existsSync(fullPath) && fs.statSync(fullPath).isFile()) {
-    return fullPath;
+
+  let target = candidate;
+  try {
+    const st = await fs.promises.stat(target);
+    if (!st.isFile()) {
+      return { status: 404, path: null };
+    }
+  } catch (err) {
+    if (err?.code === 'ENOENT' && !path.extname(target)) {
+      target = path.join(DIST_DIR, 'index.html');
+      try {
+        const fbSt = await fs.promises.stat(target);
+        if (!fbSt.isFile()) return { status: 404, path: null };
+      } catch {
+        return { status: 404, path: null };
+      }
+    } else if (err?.code === 'ENOENT') {
+      return { status: 404, path: null };
+    } else {
+      return { status: 500, path: null };
+    }
   }
-  // SPA fallback to index.html for extensionless routes
-  if (!path.extname(fullPath)) {
-    const fallback = path.join(DIST_DIR, 'index.html');
-    if (fs.existsSync(fallback)) return fallback;
+
+  // Guard symlink escape outside dist root (fail closed unless loaded from packaged app.asar)
+  const isPackagedAsar = app.isPackaged && path.basename(path.dirname(DIST_DIR)).toLowerCase() === 'app.asar';
+  try {
+    const realTarget = await fs.promises.realpath(target);
+    if (!isInsideDir(DIST_REAL_DIR, realTarget)) {
+      return { status: 403, path: null };
+    }
+  } catch {
+    if (!isPackagedAsar || !isInsideDir(DIST_DIR, target)) {
+      return { status: 403, path: null };
+    }
   }
-  return null;
+
+  return { status: 200, path: target };
 }
 
 let mainWindow = null;
+let saveDialogQueue = Promise.resolve();
+
+function sanitizeFilename(name) {
+  const base = path.basename(String(name || 'zifeiyu-postcard.png')).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_');
+  return base.toLowerCase().endsWith('.png') ? base : `${base}.png`;
+}
+
+function enqueueSaveDialog(task) {
+  const next = saveDialogQueue.then(task, task);
+  saveDialogQueue = next.catch(() => {});
+  return next;
+}
 
 function createMainWindow() {
   const iconPath = path.resolve(__dirname, '..', 'build', 'icon.png');
@@ -88,7 +176,8 @@ function createMainWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
-      spellcheck: false
+      spellcheck: false,
+      additionalArguments: [`--zifeiyu-portable=${portableUsingLocalData ? '1' : '0'}`]
     }
   });
 
@@ -100,7 +189,7 @@ function createMainWindow() {
     mainWindow?.show();
   });
 
-  // Open any external http(s) links in the OS browser rather than inside the Electron window
+  // Open external http(s) links in the OS browser rather than inside the Electron window
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//i.test(url)) {
       shell.openExternal(url).catch(() => {});
@@ -109,27 +198,11 @@ function createMainWindow() {
   });
 
   mainWindow.webContents.on('will-navigate', (event, url) => {
-    if (!url.startsWith(`${APP_SCHEME}://${APP_HOST}`)) {
+    if (!isTrustedAppUrl(url)) {
       event.preventDefault();
       if (/^https?:\/\//i.test(url)) {
         shell.openExternal(url).catch(() => {});
       }
-    }
-  });
-
-  // Clean native Save dialog for 3:4 Song-ink postcard exports (拓印)
-  mainWindow.webContents.session.on('will-download', (event, item) => {
-    const suggested = item.getFilename() || 'zifeiyu-postcard.png';
-    const defaultDir = app.getPath('downloads');
-    const savePath = dialog.showSaveDialogSync(mainWindow, {
-      title: '拓印水墨明信片',
-      defaultPath: path.join(defaultDir, suggested),
-      filters: [{ name: 'PNG 图像', extensions: ['png'] }]
-    });
-    if (savePath) {
-      item.setSavePath(savePath);
-    } else {
-      item.cancel();
     }
   });
 
@@ -152,20 +225,74 @@ if (!gotLock) {
   });
 
   app.whenReady().then(() => {
-    protocol.handle(APP_SCHEME, (request) => {
-      const target = resolveDistFile(request.url);
-      if (!target) {
-        return new Response('Not Found', { status: 404 });
+    protocol.handle(APP_SCHEME, async (request) => {
+      const resolved = await resolveDistFile(request.url);
+      if (resolved.status !== 200 || !resolved.path) {
+        return new Response(resolved.status === 404 ? 'Not Found' : 'Forbidden', { status: resolved.status });
       }
-      const ext = path.extname(target).toLowerCase();
+      const ext = path.extname(resolved.path).toLowerCase();
       const mime = MIME_TYPES[ext] || 'application/octet-stream';
-      const data = fs.readFileSync(target);
-      return new Response(data, {
-        status: 200,
-        headers: {
-          'Content-Type': mime,
-          'Cache-Control': 'no-cache'
+      try {
+        const st = await fs.promises.stat(resolved.path);
+        const body =
+          st.size > 131_072
+            ? Readable.toWeb(fs.createReadStream(resolved.path))
+            : await fs.promises.readFile(resolved.path);
+        return new Response(body, {
+          status: 200,
+          headers: {
+            'Content-Type': mime,
+            'Content-Length': String(st.size),
+            'Cache-Control': 'no-cache'
+          }
+        });
+      } catch {
+        return new Response('Internal Error', { status: 500 });
+      }
+    });
+
+    // Serialized native PNG postcard save via IPC (accurately reports saved / cancelled / error)
+    ipcMain.handle('zifeiyu:save-png', (event, payload) => {
+      if (!isTrustedAppUrl(event.senderFrame?.url || '')) {
+        return { status: 'error' };
+      }
+      const bytes = payload?.bytes;
+      const filename = sanitizeFilename(payload?.filename);
+      if (!(bytes instanceof Uint8Array) || bytes.byteLength === 0 || bytes.byteLength > 25 * 1024 * 1024) {
+        return { status: 'error' };
+      }
+      const ownerWindow = BrowserWindow.fromWebContents(event.sender) || mainWindow;
+      return enqueueSaveDialog(async () => {
+        const res = await dialog.showSaveDialog(ownerWindow, {
+          title: '拓印水墨明信片',
+          defaultPath: path.join(app.getPath('downloads'), filename),
+          filters: [{ name: 'PNG 图像', extensions: ['png'] }]
+        });
+        if (res.canceled || !res.filePath) {
+          return { status: 'cancelled' };
         }
+        try {
+          await fs.promises.writeFile(res.filePath, Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
+          return { status: 'saved', filePath: res.filePath };
+        } catch {
+          return { status: 'error' };
+        }
+      });
+    });
+
+    // Register a single fallback session download listener (never stacks when macOS reopens windows)
+    session.defaultSession.on('will-download', (event, item, webContents) => {
+      const ownerWindow = BrowserWindow.fromWebContents(webContents);
+      const mime = item.getMimeType();
+      if (!ownerWindow || (mime && mime !== 'image/png')) {
+        item.cancel();
+        return;
+      }
+      const suggested = sanitizeFilename(item.getFilename());
+      item.setSaveDialogOptions({
+        title: '拓印水墨明信片',
+        defaultPath: path.join(app.getPath('downloads'), suggested),
+        filters: [{ name: 'PNG 图像', extensions: ['png'] }]
       });
     });
 

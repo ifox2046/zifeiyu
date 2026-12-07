@@ -145,12 +145,62 @@ export function drawVermilionSeal(ctx, x, y, size, sealText, pal) {
   ctx.restore();
 }
 
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const result = String(reader.result || '');
+      const idx = result.indexOf(',');
+      resolve(idx >= 0 ? result.slice(idx + 1) : result);
+    };
+    reader.onerror = () => reject(reader.error || new Error('Blob read failed'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function saveViaCapacitorPlugin(base64Png, filename) {
+  const plugin = globalThis.window?.Capacitor?.Plugins?.ZifeiyuExport;
+  if (!plugin || typeof plugin.savePng !== 'function') {
+    return false;
+  }
+  try {
+    const res = await plugin.savePng({ base64: base64Png, filename });
+    return res?.status === 'saved';
+  } catch {
+    return false;
+  }
+}
+
 function downloadCanvasPNG(canvas, filename) {
   return new Promise((resolve) => {
+    const win = globalThis.window;
+    const hasDesktopBridge = typeof win?.__ZIFEIYU_DESKTOP__?.savePng === 'function';
+    const isCapacitorNative = Boolean(win?.Capacitor?.isNativePlatform?.());
+
     if (typeof canvas.toBlob === 'function') {
-      canvas.toBlob((blob) => {
+      canvas.toBlob(async (blob) => {
         if (!blob) {
           resolve(false);
+          return;
+        }
+        if (hasDesktopBridge) {
+          try {
+            const bytes = new Uint8Array(await blob.arrayBuffer());
+            const res = await win.__ZIFEIYU_DESKTOP__.savePng(bytes, filename);
+            resolve(res?.status === 'saved');
+          } catch {
+            resolve(false);
+          }
+          return;
+        }
+        if (isCapacitorNative) {
+          try {
+            const b64 = await blobToBase64(blob);
+            const saved = await saveViaCapacitorPlugin(b64, filename);
+            resolve(saved);
+          } catch {
+            resolve(false);
+          }
           return;
         }
         const url = URL.createObjectURL(blob);
@@ -164,8 +214,14 @@ function downloadCanvasPNG(canvas, filename) {
         resolve(true);
       }, 'image/png');
     } else {
+      const dataUrl = canvas.toDataURL('image/png');
+      if (isCapacitorNative) {
+        const idx = dataUrl.indexOf(',');
+        saveViaCapacitorPlugin(idx >= 0 ? dataUrl.slice(idx + 1) : dataUrl, filename).then(resolve);
+        return;
+      }
       const link = document.createElement('a');
-      link.href = canvas.toDataURL('image/png');
+      link.href = dataUrl;
       link.download = filename;
       link.click();
       resolve(true);

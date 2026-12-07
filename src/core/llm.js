@@ -22,7 +22,7 @@ export function normalizeBaseUrl(raw) {
   const trimmed = String(raw || '').trim();
   if (!trimmed) return '';
   if (/^https?:\/\//i.test(trimmed)) return trimmed.replace(/\/+$/, '');
-  if (/^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?::\d+)?(\/|$)/i.test(trimmed)) {
+  if (/^(localhost|127\.0\.0\.1)(?::\d+)?(\/|$)/i.test(trimmed)) {
     return `http://${trimmed}`.replace(/\/+$/, '');
   }
   return `https://${trimmed}`.replace(/\/+$/, '');
@@ -31,9 +31,24 @@ export function normalizeBaseUrl(raw) {
 export function isLocalEndpoint(baseUrl) {
   try {
     const u = new URL(normalizeBaseUrl(baseUrl));
-    return ['localhost', '127.0.0.1', '0.0.0.0', '::1'].includes(u.hostname);
+    return u.hostname === 'localhost' || u.hostname === '127.0.0.1';
   } catch {
     return false;
+  }
+}
+
+export function assertSafeLlmEndpoint(baseUrl, apiKey = '') {
+  const normalized = normalizeBaseUrl(baseUrl);
+  if (!normalized) return;
+  let parsed;
+  try {
+    parsed = new URL(normalized);
+  } catch {
+    throw new Error('接口地址格式无效');
+  }
+  const hasKey = String(apiKey || '').trim().length > 0;
+  if (parsed.protocol === 'http:' && !isLocalEndpoint(normalized) && hasKey) {
+    throw new Error('为保护密钥安全，非本机地址请使用 HTTPS 接口');
   }
 }
 
@@ -139,6 +154,7 @@ async function callChatCompletion(settings, { systemPrompt, userPrompt, temperat
   if (!endpoint || !model) {
     throw new Error('未配置接口地址或模型名');
   }
+  assertSafeLlmEndpoint(settings.apiBaseUrl, apiKey);
   if (typeof fetchImpl !== 'function') {
     throw new Error('当前环境不支持 fetch');
   }
@@ -184,6 +200,7 @@ export async function fetchAvailableModels(settings, fetchImpl = globalThis.fetc
   if (!endpoint) throw new Error('请先填写 Base URL');
   const headers = {};
   const apiKey = String(settings.apiKey || '').trim();
+  assertSafeLlmEndpoint(settings.apiBaseUrl, apiKey);
   if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
 
   const controller = new AbortController();
@@ -215,6 +232,11 @@ export async function testLlmConnection(settings, fetchImpl = globalThis.fetch) 
   }
   if (!isLocalEndpoint(base) && !key) {
     return { ok: false, message: '远程接口需填写访问密钥（API Key）。' };
+  }
+  try {
+    assertSafeLlmEndpoint(base, key);
+  } catch (err) {
+    return { ok: false, message: err?.message || '接口地址不安全。' };
   }
 
   try {

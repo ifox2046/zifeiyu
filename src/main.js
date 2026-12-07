@@ -251,7 +251,7 @@ function syncTheme() {
 }
 
 function syncAudioUI() {
-  const on = Boolean(settings.soundEnabled);
+  const on = isEffectiveSoundEnabled();
   els.soundLabel.textContent = on ? '声起' : '听声';
   els.soundBtn.classList.toggle('active', on);
   els.soundBtn.setAttribute('aria-pressed', String(on));
@@ -356,6 +356,7 @@ function switchRealm(nextId) {
   });
 
   audio.setRealm(nextId);
+  syncEffectiveAudio();
   realms[nextId].activate();
 }
 
@@ -363,51 +364,55 @@ els.realmButtons.forEach((btn) => {
   btn.addEventListener('click', () => switchRealm(btn.getAttribute('data-realm')));
 });
 
-// Sound toggle & sliders
-let rainWindAudioSnapshot = null;
+// Sound toggle & sliders (keep settings strictly as user preference; Oak 微雨听风 uses a non-persisted per-track runtime overlay)
+let oakRainWindActive = false;
+let oakRainWindAudioOverlay = false;
+let oakRainWindRainOverride = false;
+let oakRainWindWindOverride = false;
+
+function isOakRainWindOverlayActive() {
+  return oakRainWindActive && oakRainWindAudioOverlay && activeRealmId === 'oak';
+}
+
+function isEffectiveSoundEnabled() {
+  return Boolean(settings.soundEnabled || isOakRainWindOverlayActive());
+}
+
+function syncEffectiveAudio() {
+  const overlay = isOakRainWindOverlayActive();
+  const effectiveEnabled = Boolean(settings.soundEnabled || overlay);
+  const effectiveRain =
+    overlay && oakRainWindRainOverride ? Math.max(settings.volumes.rain || 0, 0.62) : (settings.volumes.rain || 0);
+  const effectiveWind =
+    overlay && oakRainWindWindOverride ? Math.max(settings.volumes.wind || 0, 0.52) : (settings.volumes.wind || 0);
+
+  audio.setTrackVolume('rain', effectiveRain);
+  audio.setTrackVolume('wind', effectiveWind);
+  if (audio.enabled !== effectiveEnabled) {
+    audio.setEnabled(effectiveEnabled);
+  }
+  syncAudioUI();
+}
 
 function toggleSound(explicit) {
-  const next = typeof explicit === 'boolean' ? explicit : !settings.soundEnabled;
+  const currentEffective = isEffectiveSoundEnabled();
+  const next = typeof explicit === 'boolean' ? explicit : !currentEffective;
+  if (!next) {
+    oakRainWindAudioOverlay = false;
+    oakRainWindRainOverride = false;
+    oakRainWindWindOverride = false;
+  }
   settings.soundEnabled = next;
-  audio.setEnabled(next);
-  syncAudioUI();
+  syncEffectiveAudio();
   saveSettings(settings);
 }
 
 function handleOakRainWindSound(enabled) {
-  if (enabled) {
-    rainWindAudioSnapshot = {
-      wasEnabled: Boolean(settings.soundEnabled),
-      prevRain: settings.volumes.rain,
-      prevWind: settings.volumes.wind
-    };
-    settings.volumes.rain = Math.max(settings.volumes.rain || 0, 0.62);
-    settings.volumes.wind = Math.max(settings.volumes.wind || 0, 0.52);
-    audio.setTrackVolume('rain', settings.volumes.rain);
-    audio.setTrackVolume('wind', settings.volumes.wind);
-    if (!settings.soundEnabled) {
-      toggleSound(true);
-    } else {
-      syncAudioUI();
-      saveSettings(settings);
-    }
-    return;
-  }
-
-  if (rainWindAudioSnapshot) {
-    const snap = rainWindAudioSnapshot;
-    rainWindAudioSnapshot = null;
-    settings.volumes.rain = snap.prevRain;
-    settings.volumes.wind = snap.prevWind;
-    audio.setTrackVolume('rain', settings.volumes.rain);
-    audio.setTrackVolume('wind', settings.volumes.wind);
-    if (!snap.wasEnabled && settings.soundEnabled) {
-      toggleSound(false);
-    } else {
-      syncAudioUI();
-      saveSettings(settings);
-    }
-  }
+  oakRainWindActive = Boolean(enabled);
+  oakRainWindAudioOverlay = oakRainWindActive;
+  oakRainWindRainOverride = oakRainWindActive;
+  oakRainWindWindOverride = oakRainWindActive;
+  syncEffectiveAudio();
 }
 
 els.soundBtn.addEventListener('click', () => toggleSound());
@@ -417,12 +422,20 @@ const bindVol = (el, track) => {
   el.addEventListener('input', (e) => {
     const val = parseFloat(e.target.value);
     settings.volumes[track] = val;
-    audio.setTrackVolume(track, val);
-    if (!settings.soundEnabled && val > 0.05) {
-      toggleSound(true);
-    } else {
-      saveSettings(settings);
+    if (!isEffectiveSoundEnabled() && val > 0.05) {
+      settings.soundEnabled = true;
     }
+    if (track === 'rain') {
+      oakRainWindRainOverride = false;
+      syncEffectiveAudio();
+    } else if (track === 'wind') {
+      oakRainWindWindOverride = false;
+      syncEffectiveAudio();
+    } else {
+      audio.setTrackVolume(track, val);
+      syncEffectiveAudio();
+    }
+    saveSettings(settings);
   });
 };
 bindVol(els.volWind, 'wind');

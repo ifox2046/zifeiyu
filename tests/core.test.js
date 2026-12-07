@@ -20,6 +20,7 @@ import { PAPER_THEMES, resolveEffectiveTheme } from '../src/core/theme.js';
 import {
   normalizeBaseUrl,
   isLlmConfigured,
+  assertSafeLlmEndpoint,
   parseOakDebateJson,
   parseDazunUpgradeJson,
   sanitizeLetheStageOutput
@@ -117,6 +118,13 @@ test('unified LLM parsers normalize URLs and validate Oak/Dazun/Lethe outputs', 
   assert.equal(parseDazunUpgradeJson('{"title":"太短","body":"短"}'), null);
 
   assert.equal(sanitizeLetheStageOutput('「一二三四五六七八九十一二三四五六七八九十多余字」', 3).length, 20);
+
+  // Security: refuse sending Bearer API key over non-loopback HTTP
+  assert.doesNotThrow(() => assertSafeLlmEndpoint('http://localhost:11434/v1', ''));
+  assert.doesNotThrow(() => assertSafeLlmEndpoint('https://api.openai.com/v1', 'sk-test'));
+  assert.throws(() => assertSafeLlmEndpoint('http://0.0.0.0:11434/v1', 'sk-secret'), /HTTPS/);
+  assert.throws(() => assertSafeLlmEndpoint('http://192.168.1.5:8000/v1', 'sk-secret'), /HTTPS/);
+  assert.throws(() => assertSafeLlmEndpoint('http://example.com/v1', 'sk-secret'), /HTTPS/);
 });
 
 test('appendLetheNote and updateLetheNoteById preserve multi-tab notes and report write failures', () => {
