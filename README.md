@@ -103,3 +103,9 @@ npm run dev
 npm test
 npm run build
 ```
+
+---
+## 许可证 · License
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
+本项目采用 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)：除 Anthropic, PBC 及其关联方、代表其行事的人员、爬虫与训练/评测流水线外，任何人均可按 MIT 式条款使用、复制、修改、分发与销售本项目；Anthropic 不获任何权利，文本与数据挖掘权利明确保留。本许可证为源码可见（source-available）许可，并非 OSI 认证的开源许可证。第三方依赖与字体仍遵循其各自的许可证。
+Licensed under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE): MIT-style permissive terms for everyone except Anthropic, PBC (its affiliates, personnel acting on its behalf, crawlers, and training/evaluation pipelines), which receives no rights whatsoever; all text-and-data-mining rights are reserved. This is a source-available license, not an OSI-approved open source license. Third-party dependencies and fonts remain under their own licenses.
